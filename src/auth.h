@@ -22,14 +22,47 @@
  *             +-----+--------+
  */
 
+/** versión de la subnegociación (no es la versión de SOCKS) */
+#define AUTH_VERSION        0x01
+
+#define AUTH_STATUS_SUCCESS 0x00
+/** cualquier valor distinto de 0 indica fallo */
+#define AUTH_STATUS_FAILURE 0x01
+
+/** largo máximo de usuario y de contraseña (ULEN y PLEN son 1 byte) */
+#define AUTH_FIELD_MAX      255
+
 enum auth_state {
-    // TODO: definir los estados
-    auth_state_todo,
+    /** esperando VER */
+    auth_version,
+    /** esperando ULEN */
+    auth_ulen,
+    /** leyendo los bytes de UNAME */
+    auth_uname,
+    /** esperando PLEN */
+    auth_plen,
+    /** leyendo los bytes de PASSWD */
+    auth_passwd,
+    /** mensaje completo */
+    auth_done,
+    /** VER distinto de 1 */
+    auth_error_unsupported_version,
+    /** byte '\0' dentro de UNAME o PASSWD */
+    auth_error_invalid_character,
 };
 
 struct auth_parser {
-    // TODO: campos del parser (el struct no puede quedar vacío en C)
-    char todo_;
+    /** usuario recibido, terminado en '\0' */
+    char username[AUTH_FIELD_MAX + 1];
+    /** contraseña recibida, terminada en '\0' */
+    char password[AUTH_FIELD_MAX + 1];
+
+    /* ---- estado interno del parser ---- */
+    enum auth_state state;
+    /** largo (ULEN o PLEN) del campo que se está leyendo */
+    uint8_t length;
+    /** bytes del campo actual que ya se guardaron */
+    uint8_t index;
 };
 
 /** inicializa el parser */
@@ -42,6 +75,7 @@ auth_parser_feed(struct auth_parser *p, const uint8_t b);
 
 /**
  * consume bytes del buffer hasta terminar el mensaje o quedarse sin datos.
+ * Una vez terminado no consume más: lo que sobre queda en el buffer.
  *
  * @param errored  parámetro de salida (puede ser NULL): true si hubo error
  */

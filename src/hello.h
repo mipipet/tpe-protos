@@ -23,9 +23,22 @@
  *             +-----+--------+
  */
 
+/** métodos de autenticación (RFC 1928, sección 3) */
+#define SOCKS_HELLO_NOAUTHENTICATION_REQUIRED 0x00
+#define SOCKS_HELLO_USERNAME_PASSWORD         0x02
+#define SOCKS_HELLO_NO_ACCEPTABLE_METHODS     0xFF
+
 enum hello_state {
-    // TODO: definir los estados
-    hello_state_todo,
+    /** esperando VER */
+    hello_version,
+    /** esperando NMETHODS */
+    hello_nmethods,
+    /** leyendo los bytes de METHODS */
+    hello_methods,
+    /** mensaje completo */
+    hello_done,
+    /** VER distinto de 5 */
+    hello_error_unsupported_version,
 };
 
 struct hello_parser {
@@ -35,7 +48,10 @@ struct hello_parser {
     /** dato del usuario, disponible dentro del callback */
     void *data;
 
-    // TODO: estado interno del parser
+    /* ---- estado interno del parser ---- */
+    enum hello_state state;
+    /** cantidad de métodos que faltan leer */
+    uint8_t remaining;
 };
 
 /**
@@ -51,6 +67,7 @@ hello_parser_feed(struct hello_parser *p, const uint8_t b);
 
 /**
  * consume bytes del buffer hasta terminar el mensaje o quedarse sin datos.
+ * Una vez terminado no consume más: lo que sobre queda en el buffer.
  *
  * @param errored  parámetro de salida (puede ser NULL): true si hubo error
  */

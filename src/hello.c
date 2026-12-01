@@ -1,50 +1,98 @@
 /**
  * hello.c - parser del mensaje de negociación de método de SOCKSv5.
  */
+#include <stddef.h>
+
 #include "hello.h"
+
+/** versión de SOCKS que soportamos */
+#define HELLO_SOCKS_VERSION 0x05
 
 void
 hello_parser_init(struct hello_parser *p) {
-    // TODO: dejar el estado interno en su valor inicial.
-    // OJO: socks5nio.c asigna `data' y `on_authentication_method' antes de
-    // llamar acá, así que no hay que hacer memset de todo el struct.
-    (void) p;
+    // sólo el estado interno: `data' y `on_authentication_method' ya los
+    // asignó el usuario y no hay que pisarlos.
+    p->state     = hello_version;
+    p->remaining = 0;
 }
 
 enum hello_state
 hello_parser_feed(struct hello_parser *p, const uint8_t b) {
-    // TODO: transición de estados según `p->state' y el byte recibido
-    //   - VER: validar la versión
-    //   - NMETHODS: guardar cuántos métodos vienen (¿y si es 0?)
-    //   - METHODS: invocar el callback por cada método
-    //   - estados finales: qué hacer si llegan más bytes
-    (void) p;
-    (void) b;
-    return hello_state_todo; // valor provisorio
+    switch (p->state) {
+        case hello_version:
+            p->state = (b == HELLO_SOCKS_VERSION)
+                     ? hello_nmethods
+                     : hello_error_unsupported_version;
+            break;
+        case hello_nmethods:
+            p->remaining = b;
+            // NMETHODS = 0: no hay métodos que leer, el mensaje ya terminó
+            p->state = (b == 0) ? hello_done : hello_methods;
+            break;
+        case hello_methods:
+            if (p->on_authentication_method != NULL) {
+                p->on_authentication_method(p, b);
+            }
+            p->remaining--;
+            if (p->remaining == 0) {
+                p->state = hello_done;
+            }
+            break;
+        case hello_done:
+        case hello_error_unsupported_version:
+            // estados finales: el parser no avanza más
+            break;
+    }
+    return p->state;
 }
 
 enum hello_state
 hello_consume(buffer *b, struct hello_parser *p, bool *errored) {
-    // TODO: alimentar el parser desde el buffer (lecturas parciales) sin
-    // consumir bytes posteriores al final del mensaje
-    (void) b;
-    (void) p;
-    (void) errored;
-    return hello_state_todo; // valor provisorio
+    // se evalúa `is_done' ANTES de sacar cada byte para no consumir de más
+    while (!hello_is_done(p->state, NULL) && buffer_can_read(b)) {
+        hello_parser_feed(p, buffer_read(b));
+    }
+
+    bool error = false;
+    hello_is_done(p->state, &error);
+    if (errored != NULL) {
+        *errored = error;
+    }
+    return p->state;
 }
 
 bool
 hello_is_done(const enum hello_state state, bool *errored) {
-    // TODO: determinar qué estados son finales y cuáles son de error
-    (void) state;
-    (void) errored;
-    return false; // valor provisorio
+    bool done  = false;
+    bool error = false;
+
+    switch (state) {
+        case hello_done:
+            done = true;
+            break;
+        case hello_error_unsupported_version:
+            done  = true;
+            error = true;
+            break;
+        case hello_version:
+        case hello_nmethods:
+        case hello_methods:
+            break;
+    }
+    if (errored != NULL) {
+        *errored = error;
+    }
+    return done;
 }
 
 int
 hello_marshall(buffer *b, const uint8_t method) {
-    // TODO: verificar que haya lugar y escribir VER y METHOD
-    (void) b;
-    (void) method;
-    return -1; // valor provisorio
+    size_t n;
+    buffer_write_ptr(b, &n);
+    if (n < 2) {
+        return -1;
+    }
+    buffer_write(b, HELLO_SOCKS_VERSION);
+    buffer_write(b, method);
+    return 2;
 }
