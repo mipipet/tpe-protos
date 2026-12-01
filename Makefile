@@ -1,0 +1,72 @@
+CC         ?= cc
+AR         ?= ar
+PKG_CONFIG ?= pkg-config
+
+CFLAGS   := -std=c11 -Wall -Wextra -pedantic -g -pthread
+LDFLAGS  := -pthread
+CPPFLAGS := -Isrc
+
+# -std=c11 estricto oculta las APIs POSIX (sigaction, pselect, ...) en Linux.
+# En macOS no hace falta definirlo, pero selector.c (de la cátedra) incluye
+# <sys/signal.h> en vez de <signal.h> y ahí no se declara sigaction().
+ifeq ($(shell uname -s),Darwin)
+CPPFLAGS += -include signal.h
+else
+CPPFLAGS += -D_POSIX_C_SOURCE=200809L
+endif
+
+# recursivas (=) a propósito: `make` no necesita tener check instalado.
+# -I -> -isystem para que -pedantic no reporte warnings de los headers de check.
+CHECK_CFLAGS = $(shell $(PKG_CONFIG) --cflags check | sed 's/-I/-isystem /g')
+CHECK_LIBS   = $(shell $(PKG_CONFIG) --libs check)
+
+BUILD  := build
+SERVER := $(BUILD)/socks5d
+LIB    := $(BUILD)/libsocks5.a
+
+TEST_SRCS := $(wildcard src/*_test.c)
+LIB_SRCS  := $(filter-out src/main.c $(TEST_SRCS),$(wildcard src/*.c))
+LIB_OBJS  := $(LIB_SRCS:src/%.c=$(BUILD)/obj/%.o)
+MAIN_OBJ  := $(BUILD)/obj/main.o
+TEST_BINS := $(TEST_SRCS:src/%.c=$(BUILD)/test/%)
+
+.PHONY: all test clean check-deps
+
+all: $(SERVER)
+
+$(SERVER): $(MAIN_OBJ) $(LIB)
+	$(CC) $(LDFLAGS) -o $@ $^
+
+# Los tests se linkean contra la biblioteca: si un test hace #include "x.c"
+# (como los de la cátedra), el linker no toma x.o y no hay símbolos duplicados.
+$(LIB): $(LIB_OBJS)
+	rm -f $@
+	$(AR) rcs $@ $^
+
+$(BUILD)/obj/%.o: src/%.c
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c -o $@ $<
+
+$(BUILD)/test/%: src/%.c $(LIB) | check-deps
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(CHECK_CFLAGS) -MMD -MP -MF $@.d -MT $@ \
+		-o $@ $< $(LIB) $(LDFLAGS) $(CHECK_LIBS)
+
+# corre todos los tests aunque alguno falle, y falla si falló alguno
+test: $(TEST_BINS)
+	@failed=""; \
+	for t in $(TEST_BINS); do \
+		echo "== $$t"; \
+		./$$t || failed="$$failed $$t"; \
+	done; \
+	if [ -n "$$failed" ]; then echo "FALLARON:$$failed"; exit 1; fi
+
+check-deps:
+	@$(PKG_CONFIG) --exists check || { \
+		echo "error: no se encontró la librería 'check' con $(PKG_CONFIG)" >&2; \
+		exit 1; }
+
+clean:
+	rm -rf $(BUILD)
+
+-include $(LIB_OBJS:.o=.d) $(MAIN_OBJ:.o=.d) $(TEST_BINS:=.d)
