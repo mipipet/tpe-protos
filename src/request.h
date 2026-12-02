@@ -5,6 +5,17 @@
 #include <stdint.h>
 #include "buffer.h"
 
+/** códigos de respuesta REP (RFC 1928, sección 6) */
+#define REQUEST_REPLY_SUCCEEDED                  0x00
+#define REQUEST_REPLY_GENERAL_FAILURE            0x01
+#define REQUEST_REPLY_CONNECTION_NOT_ALLOWED     0x02
+#define REQUEST_REPLY_NETWORK_UNREACHABLE        0x03
+#define REQUEST_REPLY_HOST_UNREACHABLE           0x04
+#define REQUEST_REPLY_CONNECTION_REFUSED         0x05
+#define REQUEST_REPLY_TTL_EXPIRED                0x06
+#define REQUEST_REPLY_COMMAND_NOT_SUPPORTED      0x07
+#define REQUEST_REPLY_ADDRESS_TYPE_NOT_SUPPORTED 0x08
+
 enum request_state {
     request_version,
     request_cmd,

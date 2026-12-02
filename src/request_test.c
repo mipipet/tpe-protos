@@ -197,11 +197,32 @@ START_TEST (test_request_extra_bytes_are_left) {
 }
 END_TEST
 
+START_TEST (test_request_marshall) {
+    uint8_t raw[16];
+    buffer b;
+    buffer_init(&b, N(raw), raw);
+
+    ck_assert_int_eq(10, request_marshall(&b, REQUEST_REPLY_CONNECTION_REFUSED));
+    const uint8_t expected[] = { 0x05, 0x05, 0x00, 0x01, 0, 0, 0, 0, 0, 0 };
+    for (size_t i = 0; i < N(expected); i++) {
+        ck_assert_uint_eq(expected[i], buffer_read(&b));
+    }
+
+    // sin lugar suficiente: error y no escribe nada
+    uint8_t small[5];
+    buffer s;
+    buffer_init(&s, N(small), small);
+    ck_assert_int_eq(-1, request_marshall(&s, REQUEST_REPLY_SUCCEEDED));
+    ck_assert(!buffer_can_read(&s));
+}
+END_TEST
+
 static Suite *
 suite(void) {
     Suite *s  = suite_create("request");
     TCase *tc = tcase_create("request");
-
+       
+    tcase_add_test(tc, test_request_marshall);
     tcase_add_test(tc, test_request_ipv4);
     tcase_add_test(tc, test_request_ipv6);
     tcase_add_test(tc, test_request_domain);

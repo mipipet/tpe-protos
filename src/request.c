@@ -174,3 +174,20 @@ request_is_done(const enum request_state state, bool *errored) {
     }
     return done;
 }
+
+int
+request_marshall(buffer *b, const uint8_t status) {
+    size_t n;
+    buffer_write_ptr(b, &n);
+    if (n < 10) {
+        return -1;
+    }
+    buffer_write(b, REQUEST_SOCKS_VERSION);
+    buffer_write(b, status);
+    buffer_write(b, 0x00);
+    buffer_write(b, REQUEST_ATYP_IPV4);
+    for (int i = 0; i < 6; i++) {
+        buffer_write(b, 0x00);
+    }
+    return 10;
+}
