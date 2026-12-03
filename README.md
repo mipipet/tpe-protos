@@ -1,1 +1,70 @@
-# tpe-protos
+# tpe-protos — Proxy SOCKSv5
+
+Trabajo Práctico Especial de Protocolos de Comunicación (ITBA, 2026/2):
+servidor proxy SOCKSv5 ([RFC 1928](https://www.rfc-editor.org/rfc/rfc1928))
+con autenticación usuario/contraseña
+([RFC 1929](https://www.rfc-editor.org/rfc/rfc1929)), escrito en C11 con
+sockets no bloqueantes multiplexados.
+
+## Materiales
+
+| Qué                   | Dónde                         |
+| --------------------- | ----------------------------- |
+| Código fuente         | `src/`                        |
+| Tests unitarios       | `src/*_test.c`                |
+| Archivo de build      | `Makefile`                    |
+| Informe               | *(pendiente)*                 |
+
+## Compilación
+
+Requisitos: un compilador C11 (`cc`/`gcc`/`clang`) y `make`.
+Para los tests además hace falta la librería [check](https://libcheck.github.io/check/)
+y `pkg-config` (`apt install check pkg-config` / `brew install check pkg-config`).
+
+```sh
+make          # compila el servidor
+make test     # compila y corre los tests unitarios
+make clean    # borra todo lo generado
+```
+
+## Artefactos generados
+
+Todo queda dentro de `build/`:
+
+| Archivo               | Qué es                                    |
+| --------------------- | ----------------------------------------- |
+| `build/socks5d`       | el servidor proxy                         |
+| `build/libsocks5.a`   | biblioteca con todo menos `main` (la usan los tests) |
+| `build/test/*_test`   | los tests unitarios                       |
+
+## Ejecución
+
+```sh
+./build/socks5d [OPTION]...
+```
+
+| Opción             | Descripción                                                     | Default            |
+| ------------------ | --------------------------------------------------------------- | ------------------ |
+| `-h`               | Imprime la ayuda y termina.                                      |                    |
+| `-l <SOCKS addr>`  | Dirección (IPv4 o IPv6 literal) donde escucha el proxy SOCKS.    | todas (IPv4 e IPv6)|
+| `-p <SOCKS port>`  | Puerto de las conexiones SOCKS.                                  | `1080`             |
+| `-L <conf addr>`   | Dirección del servicio de administración.                        | `127.0.0.1`        |
+| `-P <conf port>`   | Puerto del servicio de administración.                           | `8080`             |
+| `-u <user>:<pass>` | Usuario habilitado para usar el proxy. Se puede repetir (hasta 10). |                 |
+| `-N`               | Deshabilita los disectores de credenciales.                     |                    |
+| `-v`               | Imprime la versión y termina.                                   |                    |
+
+El servidor termina limpiamente con `SIGINT` (Ctrl-C) o `SIGTERM`.
+
+### Ejemplo
+
+```sh
+./build/socks5d -p 1080 -u ana:1234
+
+# en otra terminal
+curl --socks5-hostname ana:1234@localhost:1080 http://example.com/
+curl --socks5          ana:1234@localhost:1080 http://93.184.215.14/
+```
+
+Con `--socks5-hostname` el proxy recibe el nombre y lo resuelve; con
+`--socks5` lo resuelve `curl` y le pasa una IP.
