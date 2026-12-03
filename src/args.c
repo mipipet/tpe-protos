@@ -57,6 +57,7 @@ usage(const char* progname)
             "Usage: %s [OPTION]...\n"
             "\n"
             "   -h               Imprime la ayuda y termina.\n"
+            "   -a <name>:<pass> Usuario y contraseña de administrador (servicio de management). Hasta 10.\n"
             "   -l <SOCKS addr>  Dirección donde servirá el proxy SOCKS (default: todas, IPv4 e IPv6).\n"
             "   -L <conf  addr>  Dirección donde servirá el servicio de management (default: 127.0.0.1).\n"
             "   -N               Deshabilita los disectores de credenciales.\n"
@@ -86,6 +87,7 @@ parse_args(const int argc, char** argv, struct socks5args* args)
 
     int c;
     int nusers = 0;
+    int nadmins = 0;
 
     while (true)
     {
@@ -94,7 +96,7 @@ parse_args(const int argc, char** argv, struct socks5args* args)
             {0, 0, 0, 0}
         };
 
-        c = getopt_long(argc, argv, "hl:L:Np:P:u:v", long_options, &option_index);
+        c = getopt_long(argc, argv, "ha:l:L:Np:P:u:v", long_options, &option_index);
         if (c == -1)
             break;
 
@@ -102,6 +104,18 @@ parse_args(const int argc, char** argv, struct socks5args* args)
         {
         case 'h':
             usage(argv[0]);
+            break;
+        case 'a':
+            if (nadmins >= MAX_USERS)
+            {
+                fprintf(stderr, "maximun number of command line admins reached: %d.\n", MAX_USERS);
+                exit(1);
+            }
+            else
+            {
+                user(optarg, args->admins + nadmins);
+                nadmins++;
+            }
             break;
         case 'l':
             args->socks_addr = optarg;

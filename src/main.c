@@ -25,6 +25,7 @@
 #include "args.h"
 #include "config.h"
 #include "metrics.h"
+#include "mgmt.h"
 #include "netutils.h"
 #include "selector.h"
 #include "socks5nio.h"
@@ -159,6 +160,7 @@ main(const int argc, char **argv) {
     fd_selector      selector = NULL;
     int              servers[MAX_PASSIVE];
     unsigned         nservers = 0;
+    int              mgmt_server = -1;
 
     if(args.socks_addr != NULL) {
         const int fd = passive_socket(args.socks_addr, args.socks_port,
@@ -227,8 +229,25 @@ main(const int argc, char **argv) {
         }
     }
 
-    // TODO(parte C): socket pasivo del protocolo de administración en
-    // args.mng_addr:args.mng_port
+    // servicio de administración
+    mgmt_server = passive_socket(args.mng_addr, args.mng_port, &err_msg);
+    if(mgmt_server < 0) {
+        goto finally;
+    }
+    const struct fd_handler mgmt = {
+        .handle_read  = mgmt_passive_accept,
+        .handle_write = NULL,
+        .handle_close = NULL, // nada que liberar
+    };
+    ss = selector_register(selector, mgmt_server, &mgmt, OP_READ, NULL);
+    if(ss != SELECTOR_SUCCESS) {
+        err_msg = "registering fd";
+        goto finally;
+    }
+    if(userdb_count(config_admins()) == 0) {
+        fprintf(stderr, "warning: no admin users (-a): the management "
+                        "service will reject every login\n");
+    }
 
     while(!done) {
         err_msg = NULL;
@@ -257,6 +276,9 @@ finally:
 
     for(unsigned i = 0; i < nservers; i++) {
         close(servers[i]);
+    }
+    if(mgmt_server >= 0) {
+        close(mgmt_server);
     }
     return ret;
 }

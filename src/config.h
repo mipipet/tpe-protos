@@ -14,8 +14,8 @@
  */
 
 /**
- * carga la configuración inicial a partir de la línea de comandos
- * (por ahora, los usuarios de -u).
+ * carga la configuración inicial a partir de la línea de comandos:
+ * los usuarios del proxy (-u) y los administradores (-a).
  *
  * @return 0 si salió bien, -1 si algún usuario es inválido o está repetido
  *         (en ese caso escribe el motivo en stderr)
@@ -26,5 +26,9 @@ config_init(const struct socks5args *args);
 /** base de usuarios habilitados para usar el proxy */
 struct userdb *
 config_users(void);
+
+/** usuarios habilitados para el servicio de administración */
+struct userdb *
+config_admins(void);
 
 #endif

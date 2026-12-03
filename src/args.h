@@ -22,6 +22,9 @@ struct socks5args
     bool disectors_enabled;
 
     struct users users[MAX_USERS];
+
+    /** credenciales para el servicio de administración (-a) */
+    struct users admins[MAX_USERS];
 };
 
 /**
