@@ -34,7 +34,10 @@ struct state_machine {
     const struct state_definition *current;
 };
 
-struct selector_key *key;
+// declaración adelantada del tipo. El original definía una variable global
+// (`struct selector_key *key;'), que con GCC >= 10 (-fno-common) produce
+// "multiple definition of `key'" al linkear dos archivos que incluyen stm.h
+struct selector_key;
 
 /**
  * definición de un estado de la máquina de estados
