@@ -15,9 +15,9 @@ port(const char* s)
 
     if (end == s || '\0' != *end
         || ((LONG_MIN == sl || LONG_MAX == sl) && ERANGE == errno)
-        || sl < 0 || sl > USHRT_MAX)
+        || sl < 1 || sl > USHRT_MAX)
     {
-        fprintf(stderr, "port should in in the range of 1-65536: %s\n", s);
+        fprintf(stderr, "port should be in the range of 1-65535: %s\n", s);
         exit(1);
         return 1;
     }
@@ -46,7 +46,7 @@ static void
 version(void)
 {
     fprintf(stderr, "socks5v version 0.0\n"
-            "ITBA Protocolos de Comunicación 2025/1 -- Grupo X\n"
+            "ITBA Protocolos de Comunicación 2026/2 -- Grupo X\n"
             "AQUI VA LA LICENCIA\n");
 }
 
@@ -57,10 +57,11 @@ usage(const char* progname)
             "Usage: %s [OPTION]...\n"
             "\n"
             "   -h               Imprime la ayuda y termina.\n"
-            "   -l <SOCKS addr>  Dirección donde servirá el proxy SOCKS.\n"
-            "   -L <conf  addr>  Dirección donde servirá el servicio de management.\n"
-            "   -p <SOCKS port>  Puerto entrante conexiones SOCKS.\n"
-            "   -P <conf port>   Puerto entrante conexiones configuracion\n"
+            "   -l <SOCKS addr>  Dirección donde servirá el proxy SOCKS (default: todas, IPv4 e IPv6).\n"
+            "   -L <conf  addr>  Dirección donde servirá el servicio de management (default: 127.0.0.1).\n"
+            "   -N               Deshabilita los disectores de credenciales.\n"
+            "   -p <SOCKS port>  Puerto entrante conexiones SOCKS (default: 1080).\n"
+            "   -P <conf port>   Puerto entrante conexiones configuracion (default: 8080).\n"
             "   -u <name>:<pass> Usuario y contraseña de usuario que puede usar el proxy. Hasta 10.\n"
             "   -v               Imprime información sobre la versión versión y termina.\n"
 
@@ -74,7 +75,8 @@ parse_args(const int argc, char** argv, struct socks5args* args)
 {
     memset(args, 0, sizeof(*args)); // sobre todo para setear en null los punteros de users
 
-    args->socks_addr = "0.0.0.0";
+    // NULL: escuchar en todas las direcciones, IPv4 e IPv6
+    args->socks_addr = NULL;
     args->socks_port = 1080;
 
     args->mng_addr = "127.0.0.1";
