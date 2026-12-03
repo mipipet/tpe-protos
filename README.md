@@ -11,8 +11,10 @@ sockets no bloqueantes multiplexados.
 | Qué                   | Dónde                         |
 | --------------------- | ----------------------------- |
 | Código fuente         | `src/`                        |
+| Cliente de administración | `src/client/socks5ctl.c`  |
 | Tests unitarios       | `src/*_test.c`                |
 | Archivo de build      | `Makefile`                    |
+| Protocolo de administración | [`docs/protocolo-administracion.md`](docs/protocolo-administracion.md) |
 | Informe               | *(pendiente)*                 |
 
 ## Compilación
@@ -22,7 +24,9 @@ Para los tests además hace falta la librería [check](https://libcheck.github.i
 y `pkg-config` (`apt install check pkg-config` / `brew install check pkg-config`).
 
 ```sh
-make          # compila el servidor
+make          # compila el servidor y el cliente
+make server   # sólo el servidor
+make client   # sólo el cliente de administración
 make test     # compila y corre los tests unitarios
 make clean    # borra todo lo generado
 ```
@@ -34,6 +38,7 @@ Todo queda dentro de `build/`:
 | Archivo               | Qué es                                    |
 | --------------------- | ----------------------------------------- |
 | `build/socks5d`       | el servidor proxy                         |
+| `build/socks5ctl`     | el cliente de administración              |
 | `build/libsocks5.a`   | biblioteca con todo menos `main` (la usan los tests) |
 | `build/test/*_test`   | los tests unitarios                       |
 
@@ -46,6 +51,7 @@ Todo queda dentro de `build/`:
 | Opción             | Descripción                                                     | Default            |
 | ------------------ | --------------------------------------------------------------- | ------------------ |
 | `-h`               | Imprime la ayuda y termina.                                      |                    |
+| `-a <user>:<pass>` | Administrador del servicio de management. Se puede repetir (hasta 10). |          |
 | `-l <SOCKS addr>`  | Dirección (IPv4 o IPv6 literal) donde escucha el proxy SOCKS.    | todas (IPv4 e IPv6)|
 | `-p <SOCKS port>`  | Puerto de las conexiones SOCKS.                                  | `1080`             |
 | `-L <conf addr>`   | Dirección del servicio de administración.                        | `127.0.0.1`        |
@@ -68,3 +74,29 @@ curl --socks5          ana:1234@localhost:1080 http://93.184.215.14/
 
 Con `--socks5-hostname` el proxy recibe el nombre y lo resuelve; con
 `--socks5` lo resuelve `curl` y le pasa una IP.
+
+## Administración y monitoreo
+
+El servidor atiende el protocolo de administración en `-L`:`-P`
+(por defecto `127.0.0.1:8080`). Hace falta al menos un administrador (`-a`).
+El protocolo está documentado en
+[`docs/protocolo-administracion.md`](docs/protocolo-administracion.md).
+
+```sh
+./build/socks5d -u ana:1234 -a root:toor
+
+./build/socks5ctl -u root:toor stats              # métricas
+./build/socks5ctl -u root:toor users              # lista usuarios
+./build/socks5ctl -u root:toor adduser beto abcd  # agrega un usuario
+./build/socks5ctl -u root:toor passwd beto nueva  # cambia la contraseña
+./build/socks5ctl -u root:toor deluser beto       # borra un usuario
+```
+
+| Opción de `socks5ctl` | Descripción                         | Default     |
+| --------------------- | ----------------------------------- | ----------- |
+| `-L <conf addr>`      | dirección del servicio              | `127.0.0.1` |
+| `-P <conf port>`      | puerto del servicio                 | `8080`      |
+| `-u <name>:<pass>`    | credenciales de administrador       | obligatoria |
+| `-h` / `-v`           | ayuda / versión                     |             |
+
+También se puede usar a mano: `nc 127.0.0.1 8080` y escribir `AUTH root toor`, `STATS`, `QUIT`.
