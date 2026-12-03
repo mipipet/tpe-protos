@@ -22,6 +22,7 @@ CHECK_LIBS   = $(shell $(PKG_CONFIG) --libs check)
 
 BUILD  := build
 SERVER := $(BUILD)/socks5d
+CLIENT := $(BUILD)/socks5ctl
 LIB    := $(BUILD)/libsocks5.a
 
 TEST_SRCS := $(wildcard src/*_test.c)
@@ -30,11 +31,22 @@ LIB_OBJS  := $(LIB_SRCS:src/%.c=$(BUILD)/obj/%.o)
 MAIN_OBJ  := $(BUILD)/obj/main.o
 TEST_BINS := $(TEST_SRCS:src/%.c=$(BUILD)/test/%)
 
-.PHONY: all test clean check-deps
+# cliente de administración: src/client/ no entra en la biblioteca
+CLIENT_SRCS := $(wildcard src/client/*.c)
+CLIENT_OBJS := $(CLIENT_SRCS:src/%.c=$(BUILD)/obj/%.o)
 
-all: $(SERVER)
+.PHONY: all server client test clean check-deps
+
+all: $(SERVER) $(CLIENT)
+
+server: $(SERVER)
+
+client: $(CLIENT)
 
 $(SERVER): $(MAIN_OBJ) $(LIB)
+	$(CC) $(LDFLAGS) -o $@ $^
+
+$(CLIENT): $(CLIENT_OBJS)
 	$(CC) $(LDFLAGS) -o $@ $^
 
 # Los tests se linkean contra la biblioteca: si un test hace #include "x.c"
@@ -69,4 +81,4 @@ check-deps:
 clean:
 	rm -rf $(BUILD)
 
--include $(LIB_OBJS:.o=.d) $(MAIN_OBJ:.o=.d) $(TEST_BINS:=.d)
+-include $(LIB_OBJS:.o=.d) $(MAIN_OBJ:.o=.d) $(CLIENT_OBJS:.o=.d) $(TEST_BINS:=.d)
