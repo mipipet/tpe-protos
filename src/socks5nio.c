@@ -1,12 +1,12 @@
 /**
- * socks5nio.c - máquina de estados de cada conexión SOCKSv5.
+ * socks5nio.c,  maquina de estados de cada conexion SOCKSv5.
  *
- * PENDIENTE (pre-entrega): todavía no está implementada la máquina de
+ *  todavia no esta implementada la maquina de
  * estados (HELLO -> AUTH -> REQUEST -> CONNECTING -> COPY). Por ahora
- * sólo se acepta la conexión y se cierra enseguida, para que el servidor
+ * solo se acepta la conexion y se cierra enseguida, para que el servidor
  * compile y se pueda probar el resto (sockets pasivos, administración).
  *
- * Los parsers que va a usar ya están hechos y testeados: hello.c, auth.c
+ * Los parsers que va a usar ya estan hechos y testeados: hello.c, auth.c
  * y request.c.
  */
 #include <sys/socket.h>
@@ -21,13 +21,13 @@ socksv5_passive_accept(struct selector_key *key) {
 
     const int client = accept(key->fd, (struct sockaddr *) &addr, &len);
     if (client != -1) {
-        // TODO: registrar el cliente en el selector y arrancar la máquina
-        // de estados en HELLO_READ (ver example/socks5nio.c de la cátedra)
+        // TODO: registrar el cliente en el selector y arrancar la maquina
+        // de estados en HELLO_READ 
         close(client);
     }
 }
 
 void
 socksv5_pool_destroy(void) {
-    // nada que liberar todavía
+    // nada que liberar todavia
 }
