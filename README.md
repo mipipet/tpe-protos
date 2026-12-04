@@ -6,6 +6,18 @@ con autenticación usuario/contraseña
 ([RFC 1929](https://www.rfc-editor.org/rfc/rfc1929)), escrito en C11 con
 sockets no bloqueantes multiplexados.
 
+## Estado (pre-entrega)
+
+| Parte | Estado |
+| ----- | ------ |
+| Parsers de saludo, autenticación y request (`hello.c`, `auth.c`, `request.c`) | hechos, con tests |
+| Base de usuarios, registro de accesos, métricas, configuración | hechos, con tests |
+| Servidor (`main.c`), protocolo y cliente de administración | hechos |
+| Máquina de estados de cada conexión SOCKS (`socks5nio.c`) | **pendiente**: por ahora acepta la conexión y la cierra |
+| Resolución de nombres (FQDN) sin bloquear | pendiente |
+
+Por eso los ejemplos con `curl` de más abajo todavía no funcionan.
+
 ## Materiales
 
 | Qué                   | Dónde                         |
