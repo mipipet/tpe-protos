@@ -7,6 +7,7 @@
  * Basado en example/main.c de la cátedra.
  */
 #include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -22,6 +23,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 
+#include "accesslog.h"
 #include "args.h"
 #include "config.h"
 #include "metrics.h"
@@ -35,6 +37,9 @@
 
 /** sockets pasivos SOCKS: uno IPv4 y uno IPv6 cuando no se pasa -l */
 #define MAX_PASSIVE 2
+
+/** archivo del registro de accesos, en el directorio donde se ejecuta */
+#define ACCESS_LOG_PATH "access.log"
 
 static volatile sig_atomic_t done = 0;
 
@@ -161,6 +166,9 @@ main(const int argc, char **argv) {
     int              servers[MAX_PASSIVE];
     unsigned         nservers = 0;
     int              mgmt_server = -1;
+    int              log_fd      = -1;
+    // estático: tiene un buffer grande y vive lo mismo que el servidor
+    static struct accesslog access_log;
 
     if(args.socks_addr != NULL) {
         const int fd = passive_socket(args.socks_addr, args.socks_port,
@@ -216,13 +224,20 @@ main(const int argc, char **argv) {
         goto finally;
     }
 
+    log_fd = open(ACCESS_LOG_PATH, O_WRONLY | O_CREAT | O_APPEND, 0640);
+    if(log_fd < 0 || accesslog_init(&access_log, selector, log_fd) != 0) {
+        err_msg = "unable to open the access log";
+        goto finally;
+    }
+
     const struct fd_handler socksv5 = {
         .handle_read  = socksv5_passive_accept,
         .handle_write = NULL,
         .handle_close = NULL, // nada que liberar
     };
     for(unsigned i = 0; i < nservers; i++) {
-        ss = selector_register(selector, servers[i], &socksv5, OP_READ, NULL);
+        ss = selector_register(selector, servers[i], &socksv5, OP_READ,
+                               &access_log);
         if(ss != SELECTOR_SUCCESS) {
             err_msg = "registering fd";
             goto finally;
@@ -279,6 +294,9 @@ finally:
     }
     if(mgmt_server >= 0) {
         close(mgmt_server);
+    }
+    if(log_fd >= 0) {
+        close(log_fd);
     }
     return ret;
 }
