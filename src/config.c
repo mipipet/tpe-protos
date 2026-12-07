@@ -8,6 +8,7 @@
 
 static struct userdb users;
 static struct userdb admins;
+static unsigned      connect_timeout = CONFIG_CONNECT_TIMEOUT_DEFAULT;
 
 static int
 load(struct userdb *db, const struct users *list, const char *what) {
@@ -51,4 +52,19 @@ config_users(void) {
 struct userdb *
 config_admins(void) {
     return &admins;
+}
+
+unsigned
+config_connect_timeout(void) {
+    return connect_timeout;
+}
+
+int
+config_set_connect_timeout(const unsigned seconds) {
+    if(seconds < CONFIG_CONNECT_TIMEOUT_MIN
+            || seconds > CONFIG_CONNECT_TIMEOUT_MAX) {
+        return -1;
+    }
+    connect_timeout = seconds;
+    return 0;
 }

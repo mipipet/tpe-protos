@@ -42,7 +42,9 @@
 #include "userdb.h"
 
 /** tamaño de cada uno de los dos buffers de una conexión */
-#define BUFFER_SIZE 4096
+#ifndef BUFFER_SIZE
+#define BUFFER_SIZE (64 * 1024)
+#endif
 
 /** estados de una conexión. El orden coincide con `client_states' */
 enum socks_v5state {
@@ -112,6 +114,16 @@ struct socks5 {
     int                     connect_errno;
     /** código REP enviado al cliente */
     uint8_t                 reply;
+
+    /**
+     * timeout de connect: mientras se espera un connect() la conexión está
+     * en la lista `connecting' (ver connecting_*), con su vencimiento
+     */
+    struct timespec         connect_deadline;
+    bool                    in_connecting_list;
+    /** venció el timeout; lo atiende request_connect_timeout */
+    bool                    connect_timed_out;
+    struct socks5          *connecting_prev, *connecting_next;
 
     /** estado de cada punta durante COPY (ver copy_*) */
     struct copy {
@@ -220,6 +232,77 @@ static const struct fd_handler socks5_handler;
 
 static void copy_init(const unsigned state, struct selector_key *key);
 
+////////////////////////////////////////////////////////////////////////////////
+// timeout de connect
+////////////////////////////////////////////////////////////////////////////////
+
+/*
+ * Un connect() a un host que no responde (los SYN se descartan) tarda lo que
+ * diga el sistema operativo en rendirse: más de un minuto. Para probar antes
+ * con la siguiente dirección, las conexiones que esperan un connect() se
+ * anotan en una lista con su vencimiento. main.c llama a
+ * socksv5_check_timeouts después de cada vuelta del selector (que despierta
+ * al menos una vez por segundo).
+ *
+ * Al vencer no se puede cambiar de estado desde afuera de un evento, así que
+ * se marca la conexión y se pide un handle_block con selector_notify_block:
+ * el selector lo entrega en su próxima vuelta, desde su hilo, como hace con
+ * el resultado del DNS.
+ */
+static struct socks5 *connecting = NULL;
+
+static void
+connecting_remove(struct socks5 *s) {
+    if(!s->in_connecting_list) {
+        return;
+    }
+    if(s->connecting_prev != NULL) {
+        s->connecting_prev->connecting_next = s->connecting_next;
+    } else {
+        connecting = s->connecting_next;
+    }
+    if(s->connecting_next != NULL) {
+        s->connecting_next->connecting_prev = s->connecting_prev;
+    }
+    s->connecting_prev = s->connecting_next = NULL;
+    s->in_connecting_list = false;
+}
+
+/** empieza a contar el timeout del connect() que se acaba de lanzar */
+static void
+connecting_add(struct socks5 *s) {
+    connecting_remove(s);
+    clock_gettime(CLOCK_MONOTONIC, &s->connect_deadline);
+    s->connect_deadline.tv_sec += (time_t) config_connect_timeout();
+    s->connect_timed_out = false;
+
+    s->connecting_prev = NULL;
+    s->connecting_next = connecting;
+    if(connecting != NULL) {
+        connecting->connecting_prev = s;
+    }
+    connecting = s;
+    s->in_connecting_list = true;
+}
+
+void
+socksv5_check_timeouts(fd_selector selector) {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+
+    struct socks5 *next;
+    for(struct socks5 *s = connecting; s != NULL; s = next) {
+        next = s->connecting_next;
+        if(now.tv_sec > s->connect_deadline.tv_sec
+                || (now.tv_sec == s->connect_deadline.tv_sec
+                    && now.tv_nsec >= s->connect_deadline.tv_nsec)) {
+            connecting_remove(s);
+            s->connect_timed_out = true;
+            selector_notify_block(selector, s->client_fd);
+        }
+    }
+}
+
 /** códigos ATYP (RFC 1928, sección 4) */
 #define ATYP_IPV4   0x01
 #define ATYP_DOMAIN 0x03
@@ -309,6 +392,7 @@ request_connect(struct selector_key *key) {
         }
         s->origin_fd = fd;
         s->references++;
+        connecting_add(s);
         // mientras tanto no nos interesa nada del cliente
         if(selector_set_interest(key->s, s->client_fd, OP_NOOP)
                 != SELECTOR_SUCCESS) {
@@ -318,6 +402,37 @@ request_connect(struct selector_key *key) {
     }
 
     return request_reply(key, errno_to_reply(s->connect_errno));
+}
+
+/**
+ * descarta la dirección que se estaba probando (por `error') y sigue con la
+ * siguiente
+ */
+static unsigned
+request_connect_next(struct selector_key *key, const int error) {
+    struct socks5 *s = ATTACHMENT(key);
+
+    connecting_remove(s);
+    s->connect_errno = error;
+    const int fd = s->origin_fd;
+    s->origin_fd = -1;
+    selector_unregister_fd(key->s, fd); // libera la referencia del origen
+    close(fd);
+
+    s->origin_current = s->origin_current->ai_next;
+    return request_connect(key);
+}
+
+/** venció el timeout del connect() (ver socksv5_check_timeouts) */
+static unsigned
+request_connect_timeout(struct selector_key *key) {
+    struct socks5 *s = ATTACHMENT(key);
+
+    if(!s->connect_timed_out) {
+        return REQUEST_CONNECTING; // aviso viejo: el connect ya se resolvió
+    }
+    s->connect_timed_out = false;
+    return request_connect_next(key, ETIMEDOUT);
 }
 
 /** el connect() al origen terminó (bien o mal). `key' es la del origen */
@@ -340,6 +455,7 @@ request_connecting(struct selector_key *key) {
                 == -1) {
             return errno == ENOTCONN ? REQUEST_CONNECTING : ERROR;
         }
+        connecting_remove(s);
         if(selector_set_interest(key->s, s->origin_fd, OP_NOOP)
                 != SELECTOR_SUCCESS) {
             return ERROR;
@@ -348,14 +464,7 @@ request_connecting(struct selector_key *key) {
     }
 
     // falló esta dirección: se descarta y se prueba con la siguiente
-    s->connect_errno = error;
-    const int fd = s->origin_fd;
-    s->origin_fd = -1;
-    selector_unregister_fd(key->s, fd); // libera la referencia del origen
-    close(fd);
-
-    s->origin_current = s->origin_current->ai_next;
-    return request_connect(key);
+    return request_connect_next(key, error);
 }
 
 /** argumento del hilo de resolución */
@@ -622,9 +731,42 @@ copy_for(struct selector_key *key) {
     return key->fd == s->client_fd ? &s->client_copy : &s->origin_copy;
 }
 
+/**
+ * envía lo que haya pendiente hacia la punta `c'. Puede ser parcial: lo que
+ * no sale queda en el buffer y se pide OP_WRITE.
+ *
+ * @return false si hubo un error en la conexión
+ */
+static bool
+copy_send(struct socks5 *s, struct copy *c) {
+    size_t   pending;
+    uint8_t *ptr = buffer_read_ptr(c->wb, &pending);
+    if(pending == 0) {
+        return true;
+    }
+    const ssize_t n = send(*c->fd, ptr, pending, 0);
+
+    if(n > 0) {
+        buffer_read_adv(c->wb, n);
+        if(c->fd == &s->origin_fd) {
+            metrics_add_upload((size_t) n);
+        } else {
+            metrics_add_download((size_t) n);
+        }
+        // si la otra punta ya cerró y se vació el buffer, mandamos el FIN
+        if(!c->other->read_open) {
+            copy_shutdown_write(c);
+        }
+        return true;
+    }
+    return n == -1
+        && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR);
+}
+
 static unsigned
 copy_read(struct selector_key *key) {
-    struct copy *c = copy_for(key);
+    struct socks5 *s = ATTACHMENT(key);
+    struct copy   *c = copy_for(key);
 
     size_t   space;
     uint8_t *ptr = buffer_write_ptr(c->rb, &space);
@@ -632,6 +774,12 @@ copy_read(struct selector_key *key) {
 
     if(n > 0) {
         buffer_write_adv(c->rb, n);
+        // se intenta enviar ya, sin esperar otra vuelta del selector
+        // (select -> read -> write en vez de select -> read -> select -> write).
+        // Si el otro no acepta todo, el resto sale cuando avise OP_WRITE
+        if(c->other->write_open && !copy_send(s, c->other)) {
+            return ERROR;
+        }
     } else if(n == 0) {
         // EOF: esta punta no manda más. Cuando se termine de pasar lo que
         // quedó en el buffer, se le cierra la escritura a la otra
@@ -645,26 +793,7 @@ copy_read(struct selector_key *key) {
 
 static unsigned
 copy_write(struct selector_key *key) {
-    struct socks5 *s = ATTACHMENT(key);
-    struct copy   *c = copy_for(key);
-
-    size_t   pending;
-    uint8_t *ptr = buffer_read_ptr(c->wb, &pending);
-    const ssize_t n = send(key->fd, ptr, pending, 0);
-
-    if(n > 0) {
-        buffer_read_adv(c->wb, n); // puede ser parcial
-        if(key->fd == s->origin_fd) {
-            metrics_add_upload((size_t) n);
-        } else {
-            metrics_add_download((size_t) n);
-        }
-        // si la otra punta ya cerró y se vació el buffer, mandamos el FIN
-        if(!c->other->read_open) {
-            copy_shutdown_write(c);
-        }
-    } else if(n == -1 && errno != EAGAIN && errno != EWOULDBLOCK
-              && errno != EINTR) {
+    if(!copy_send(ATTACHMENT(key), copy_for(key))) {
         return ERROR; // p. ej. EPIPE
     }
     return copy_update(key);
@@ -828,6 +957,7 @@ static const struct state_definition client_states[] = {
     }, {
         .state          = REQUEST_CONNECTING,
         .on_write_ready = request_connecting,
+        .on_block_ready = request_connect_timeout,
     }, {
         .state          = REQUEST_WRITE,
         .on_write_ready = request_write,
@@ -867,6 +997,7 @@ socks5_new(const int client_fd, struct accesslog *log) {
 /** cierra la conexión: saca sus fds del selector y los cierra */
 static void
 socksv5_done(struct selector_key *key) {
+    connecting_remove(ATTACHMENT(key));
     // se copian porque desregistrar libera la estructura
     const int fds[] = {
         ATTACHMENT(key)->client_fd,
@@ -899,10 +1030,20 @@ socksv5_write(struct selector_key *key) {
     }
 }
 
-/** el hilo de resolución terminó (ver request_resolv_blocking) */
+/**
+ * terminó la resolución de nombres (request_resolv_blocking) o venció un
+ * connect (socksv5_check_timeouts)
+ */
 static void
 socksv5_block(struct selector_key *key) {
-    const unsigned st = stm_handler_block(&ATTACHMENT(key)->stm, key);
+    struct state_machine *stm = &ATTACHMENT(key)->stm;
+    // un aviso puede llegar tarde, cuando la conexión ya cambió de estado:
+    // en ese caso no hay nada que hacer (y stm abortaría sin on_block_ready)
+    const unsigned now = stm_state(stm);
+    if(now != REQUEST_RESOLV && now != REQUEST_CONNECTING) {
+        return;
+    }
+    const unsigned st = stm_handler_block(stm, key);
     if(st == DONE || st == ERROR) {
         socksv5_done(key);
     }
@@ -914,6 +1055,7 @@ socksv5_close(struct selector_key *key) {
     struct socks5 *s = ATTACHMENT(key);
 
     if(--s->references == 0) {
+        connecting_remove(s);
         metrics_connection_closed();
         if(s->origin_resolution != NULL) {
             freeaddrinfo(s->origin_resolution);
