@@ -16,6 +16,7 @@ parser_utils_strcmpi_event(const enum string_cmp_event_types type) {
             ret = "eq(c)";
             break;
         case STRING_CMP_NEQ:
+        default:
             ret = "neq(c)";
             break;
     }
