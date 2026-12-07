@@ -216,8 +216,7 @@ struct stat_label {
 };
 
 static const struct stat_label stat_labels[] = {
-    // sin tildes: printf("%-28s") cuenta bytes, y una letra con tilde
-    // ocupa 2 bytes en UTF-8, asi que desalinearia la columna
+
     { "uptime_seconds",                     "Tiempo activo" },
     { "historic_connections",               "Conexiones historicas" },
     { "current_connections",                "Conexiones actuales" },
