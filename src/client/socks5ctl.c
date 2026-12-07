@@ -57,6 +57,10 @@ static const struct command commands[] = {
       "borra un usuario del proxy" },
     { "passwd",  2, false, "passwd <user> <pass>",
       "cambia la contraseña de un usuario del proxy" },
+    { "config",  0, true,  "config",
+      "muestra la configuración que se puede cambiar" },
+    { "set",     2, false, "set <setting> <value>",
+      "cambia una configuración (ej: set connect_timeout 5)" },
 };
 
 static void

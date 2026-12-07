@@ -72,7 +72,9 @@ Todo queda dentro de `build/`:
 | `-N`               | Deshabilita los disectores de credenciales.                     |                    |
 | `-v`               | Imprime la versión y termina.                                   |                    |
 
-El servidor termina limpiamente con `SIGINT` (Ctrl-C) o `SIGTERM`.
+Con `SIGINT` (Ctrl-C) o `SIGTERM` el servidor deja de aceptar conexiones
+nuevas y espera a que terminen las activas; una segunda señal lo cierra
+enseguida.
 
 ### Ejemplo
 
@@ -102,6 +104,8 @@ El protocolo está documentado en
 ./build/socks5ctl -u root:toor adduser beto abcd  # agrega un usuario
 ./build/socks5ctl -u root:toor passwd beto nueva  # cambia la contraseña
 ./build/socks5ctl -u root:toor deluser beto       # borra un usuario
+./build/socks5ctl -u root:toor config             # configuración actual
+./build/socks5ctl -u root:toor set connect_timeout 5  # timeout de connect (s)
 ```
 
 | Opción de `socks5ctl` | Descripción                         | Default     |

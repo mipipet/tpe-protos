@@ -291,6 +291,33 @@ START_TEST (test_stats) {
 }
 END_TEST
 
+START_TEST (test_config_and_set) {
+    login();
+    config_set_connect_timeout(CONFIG_CONNECT_TIMEOUT_DEFAULT);
+    ck_assert_str_eq("+OK settings follow\r\nconnect_timeout 10\r\n.\r\n",
+                     run("CONFIG"));
+    ck_assert_str_eq("+OK connect_timeout set to 3\r\n",
+                     run("SET connect_timeout 3"));
+    ck_assert_uint_eq(3, config_connect_timeout());
+    ck_assert_str_eq("+OK connect_timeout set to 5\r\n",
+                     run("set CONNECT_TIMEOUT 5"));
+
+    ck_assert(strncmp(run("SET connect_timeout 0"), "-ERR invalid value", 18) == 0);
+    ck_assert(strncmp(run("SET connect_timeout 301"), "-ERR invalid value", 18) == 0);
+    ck_assert(strncmp(run("SET connect_timeout -1"), "-ERR invalid value", 18) == 0);
+    ck_assert(strncmp(run("SET connect_timeout 9x"), "-ERR invalid value", 18) == 0);
+    ck_assert_uint_eq(5, config_connect_timeout());   // no cambió
+    ck_assert_str_eq("-ERR unknown setting\r\n", run("SET foo 1"));
+}
+END_TEST
+
+START_TEST (test_config_requires_auth) {
+    ck_assert_str_eq("-ERR authentication required\r\n", run("CONFIG"));
+    ck_assert_str_eq("-ERR authentication required\r\n",
+                     run("SET connect_timeout 3"));
+}
+END_TEST
+
 START_TEST (test_help_without_auth) {
     const char *r = run("HELP");
     ck_assert(strncmp(r, "+OK", 3) == 0);
@@ -326,6 +353,8 @@ suite(void) {
     tcase_add_test(cmds, test_users_full_database_fits);
     tcase_add_test(cmds, test_stats);
     tcase_add_test(cmds, test_help_without_auth);
+    tcase_add_test(cmds, test_config_and_set);
+    tcase_add_test(cmds, test_config_requires_auth);
     suite_add_tcase(s, cmds);
 
     return s;
