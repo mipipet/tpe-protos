@@ -210,6 +210,97 @@ text_of(const char *line) {
     return sp == NULL ? "" : sp + 1;
 }
 
+struct stat_label {
+    const char *name;    // lo que manda el servidor
+    const char *label;   // lo que queremos mostrar
+};
+
+static const struct stat_label stat_labels[] = {
+    // sin tildes: printf("%-28s") cuenta bytes, y una letra con tilde
+    // ocupa 2 bytes en UTF-8, asi que desalinearia la columna
+    { "uptime_seconds",                     "Tiempo activo" },
+    { "historic_connections",               "Conexiones historicas" },
+    { "current_connections",                "Conexiones actuales" },
+    { "max_concurrent_connections",         "Max. conexiones simultaneas" },
+    { "bytes_upload",                       "Bytes subidos" },
+    { "bytes_download",                     "Bytes bajados" },
+    { "bytes_total",                        "Bytes totales" },
+    { "auth_failures",                      "Autenticaciones fallidas" },
+    { "replies_succeeded",                  "Respuestas: exito" },
+    { "replies_general_failure",            "Respuestas: falla general" },
+    { "replies_connection_not_allowed",     "Respuestas: no permitida" },
+    { "replies_network_unreachable",        "Respuestas: red inalcanz." },
+    { "replies_host_unreachable",           "Respuestas: host inalcanz." },
+    { "replies_connection_refused",         "Respuestas: rechazada" },
+    { "replies_ttl_expired",                "Respuestas: TTL expirado" },
+    { "replies_command_not_supported",      "Respuestas: cmd no soport." },
+    { "replies_address_type_not_supported", "Respuestas: dir no soport." },
+    { "replies_other",                      "Respuestas: otras" },
+    { "users",                              "Usuarios" },
+};
+
+/** imprime segundos como "1h 2m 5s" */
+static void
+print_duration(unsigned long long s) {
+    printf("%lluh %llum %llus\n", s / 3600, (s % 3600) / 60, s % 60);
+}
+
+/** imprime bytes como "1.5 MB" (en base 1024) */
+static void
+print_bytes(unsigned long long b) {
+    static const char *units[] = { "B", "KB", "MB", "GB", "TB" };
+    double   v = (double) b;
+    unsigned u = 0;
+    while(v >= 1024 && u < N(units) - 1) {
+        v /= 1024;
+        u++;
+    }
+    if(u == 0) {
+        printf("%llu B\n", b);
+    } else {
+        printf("%.1f %s\n", v, units[u]);
+    }
+}
+
+/**
+ * imprime una línea de STATS ("<nombre> <valor>") en formato legible.
+ * Las métricas que no conocemos se muestran tal cual vienen: el protocolo
+ * permite que el servidor agregue nuevas.
+ */
+static void
+print_stat(const char *line) {
+    const char *space = strchr(line, ' ');
+    if(space == NULL) {
+        puts(line);
+        return;
+    }
+    const size_t name_len = (size_t) (space - line);
+    const char  *value    = space + 1;
+
+    const struct stat_label *found = NULL;
+    for(size_t i = 0; i < N(stat_labels); i++) {
+        if(strlen(stat_labels[i].name) == name_len
+           && strncmp(stat_labels[i].name, line, name_len) == 0) {
+            found = &stat_labels[i];
+            break;
+        }
+    }
+    if(found == NULL) {
+        puts(line);
+        return;
+    }
+
+    printf("%-28s ", found->label);
+    const unsigned long long v = strtoull(value, NULL, 10);
+    if(strcmp(found->name, "uptime_seconds") == 0) {
+        print_duration(v);
+    } else if(strncmp(found->name, "bytes_", 6) == 0) {
+        print_bytes(v);
+    } else {
+        puts(value);
+    }
+}
+
 int
 main(const int argc, char **argv) {
     const char *addr = "127.0.0.1";
@@ -353,7 +444,12 @@ main(const int argc, char **argv) {
                 break;
             }
             // las líneas que empiezan con '.' vienen con uno extra
-            puts(line[0] == '.' ? line + 1 : line);
+            const char *data = line[0] == '.' ? line + 1 : line;
+            if(strcmp(cmd->name, "stats") == 0) {
+                print_stat(data);
+            } else {
+                puts(data);
+            }
         }
         ret = EXIT_OK;
     } else {
