@@ -2,45 +2,36 @@
 
 Versión 1.
 
+## 1. Introducción
+
 Este documento describe el protocolo con el que un administrador consulta
-las métricas de `socks5d` y modifica su configuración (los usuarios del
-proxy) sin reiniciarlo. La implementación del servidor está en
-`src/mgmt_protocol.c` (lógica) y `src/mgmt.c` (I/O no bloqueante); la del
-cliente, en `src/client/socks5ctl.c`.
+las métricas de un servidor proxy SOCKSv5 y modifica sus usuarios sin
+reiniciarlo.
 
-Las palabras DEBE, NO DEBE, PUEDE se interpretan como en RFC 2119.
+Las palabras DEBE, NO DEBE y PUEDE se interpretan como en RFC 2119.
 
-## 1. Decisiones de diseño
+En los ejemplos, `C:` es lo que envía el cliente y `S:` lo que envía el
+servidor.
 
-- **Texto por líneas**, al estilo de POP3 (RFC 1939) y SMTP. Se puede
-  probar y depurar a mano con `nc`, la documentación es simple y el
-  volumen de datos es mínimo, así que un formato binario no tendría
-  ventajas.
-- **TCP**, en un puerto distinto del proxy: por defecto `127.0.0.1:8080`,
-  configurable con `-L` y `-P`. Escuchar sólo en loopback por defecto
-  evita exponer la administración a la red.
-- **Autenticación obligatoria** antes de cualquier comando que lea o
-  modifique el estado. Los administradores (`-a`) son una lista distinta
-  de los usuarios del proxy (`-u`): poder usar el proxy no da permiso para
-  administrarlo.
-- **Un comando, una respuesta**, en orden. El cliente PUEDE enviar varios
-  comandos sin esperar las respuestas (pipelining); el servidor los
-  responde de a uno y en el orden en que llegaron.
+## 2. Transporte
 
-## 2. Formato
+El protocolo funciona sobre TCP. El servidor escucha en un puerto propio,
+distinto del puerto del proxy. Si no se acuerda otro, el puerto es el
+**8080**.
 
-### 2.1 Líneas
+## 3. Formato
+
+### 3.1 Líneas
 
 - Todo el intercambio son líneas de texto ASCII terminadas en CRLF
-  (`\r\n`). El servidor también acepta LF solo, para que se pueda usar
-  `nc` sin opciones extra.
+  (`\r\n`). El servidor DEBE aceptar también LF solo.
 - Una línea DEBE tener como máximo **512 bytes contando el CRLF**. Si
   llega una más larga, el servidor la descarta entera (hasta el próximo
   LF) y responde `-ERR line too long`.
-- Una línea NO DEBE contener el byte `0x00`; si lo tiene se descarta y se
-  responde `-ERR invalid character in line`.
+- Una línea NO DEBE contener el byte `0x00`. Si lo tiene, el servidor la
+  descarta y responde `-ERR invalid character in line`.
 
-### 2.2 Comandos
+### 3.2 Comandos
 
 ```
 COMANDO [ARG1 [ARG2]]
@@ -49,51 +40,81 @@ COMANDO [ARG1 [ARG2]]
 - El nombre del comando no distingue mayúsculas de minúsculas
   (`stats` = `STATS`).
 - Las palabras se separan con uno o más espacios o tabs. Por lo tanto los
-  argumentos (usuarios y contraseñas) **no pueden contener espacios**.
-- Cada comando tiene una cantidad fija de argumentos; si no coincide se
-  responde `-ERR wrong number of arguments, usage: <uso>`.
+  argumentos (usuarios y contraseñas) no pueden contener espacios ni tabs.
+- Cada comando tiene una cantidad fija de argumentos.
 
-### 2.3 Respuestas
+### 3.3 Respuestas
 
 Cada respuesta empieza con un indicador de estado:
 
 - `+OK [texto]`: el comando se ejecutó.
-- `-ERR <motivo>`: el comando no se ejecutó. El motivo es texto para
-  humanos; los clientes sólo deben mirar el indicador.
+- `-ERR <motivo>`: el comando no se ejecutó.
+
+El texto que sigue al indicador es para humanos. Un cliente NO DEBE
+depender de él, salvo en las líneas de datos de las respuestas
+multilínea.
 
 Algunas respuestas exitosas son **multilínea**: después de la línea
 `+OK` vienen cero o más líneas de datos y una línea con un único punto
-(`.`) que marca el final. Si una línea de datos empieza con `.`, el
-servidor le agrega otro `.` adelante ("dot-stuffing", como en POP3), y el
-cliente DEBE sacarlo al leerla. Así un usuario llamado `.x` no se confunde
-con el final.
+(`.`) que marca el final.
 
-## 3. Sesión
+Si una línea de datos empieza con `.`, el servidor le agrega otro `.`
+adelante, y el cliente DEBE sacarlo al leerla. Así, un usuario llamado
+`.x` no se confunde con el final:
 
 ```
-cliente se conecta
+S: +OK 2 users
+S: ana
+S: ..x
+S: .
+```
+
+### 3.4 Orden
+
+El servidor responde los comandos de a uno, en el orden en que llegaron.
+El cliente PUEDE enviar varios comandos sin esperar las respuestas.
+
+## 4. Sesión
+
+```
+   cliente se conecta
 S: +OK socks5d admin service ready
 C: AUTH root toor
 S: +OK welcome root
 C: ...comandos...
 C: QUIT
 S: +OK bye
-servidor cierra la conexión
+   el servidor cierra la conexión
 ```
 
-La sesión tiene dos estados:
+Al conectarse, el servidor envía un saludo `+OK`. La sesión tiene dos
+estados:
+
+```
+                AUTH correcto
+ +-----------+ --------------> +-------------+
+ | sin       |                 | autenticado |
+ | autenticar|                 |             |
+ +-----------+                 +-------------+
+      |  3er AUTH incorrecto         |
+      v                              |
+   se cierra  <------ QUIT ----------+
+```
 
 1. **Sin autenticar** (al conectarse). Sólo se aceptan `AUTH`, `HELP` y
-   `QUIT`. Cualquier otro comando válido se responde
+   `QUIT`. Cualquier otro comando existente se responde
    `-ERR authentication required`.
-2. **Autenticado**, después de un `AUTH` exitoso. Se aceptan todos los
+2. **Autenticado**, después de un `AUTH` correcto. Se aceptan todos los
    comandos.
 
-Después de **3 `AUTH` fallidos** en la misma conexión el servidor
-responde `-ERR invalid credentials, too many failures` y cierra la
-conexión, para dificultar la prueba de contraseñas por fuerza bruta.
+Las credenciales de administrador son independientes de las de los
+usuarios del proxy.
 
-## 4. Comandos
+Después de **3 `AUTH` incorrectos** en la misma conexión, el servidor
+responde `-ERR invalid credentials, too many failures` y cierra la
+conexión.
+
+## 5. Comandos
 
 | Comando                  | Requiere AUTH | Respuesta  |
 | ------------------------ | :-----------: | ---------- |
@@ -106,22 +127,24 @@ conexión, para dificultar la prueba de contraseñas por fuerza bruta.
 | `HELP`                   | no            | multilínea |
 | `QUIT`                   | no            | una línea  |
 
-### 4.1 `AUTH <user> <pass>`
+Usuarios y contraseñas tienen entre 1 y 255 bytes.
 
-Autentica al administrador contra la lista de `-a`.
+### 5.1 `AUTH <user> <pass>`
+
+Autentica al administrador.
 
 | Respuesta                                        | Cuándo |
 | ------------------------------------------------ | ------ |
-| `+OK welcome <user>`                             | credenciales válidas |
-| `-ERR invalid credentials`                       | credenciales inválidas |
-| `-ERR invalid credentials, too many failures`    | tercer intento fallido; el servidor cierra |
-| `-ERR already authenticated`                     | ya se había autenticado |
+| `+OK welcome <user>`                             | credenciales correctas |
+| `-ERR invalid credentials`                       | credenciales incorrectas |
+| `-ERR invalid credentials, too many failures`    | tercer intento incorrecto; el servidor cierra |
+| `-ERR already authenticated`                     | la sesión ya estaba autenticada |
 
-### 4.2 `STATS`
+### 5.2 `STATS`
 
 Devuelve las métricas, una por línea, con el formato `<nombre> <valor>`.
-Los valores son enteros decimales sin signo. Las métricas son volátiles:
-empiezan en cero cada vez que arranca el servidor.
+Los valores son enteros decimales sin signo. Las métricas empiezan en cero
+cada vez que arranca el servidor.
 
 | Nombre                                | Significado |
 | ------------------------------------- | ----------- |
@@ -145,8 +168,8 @@ empiezan en cero cada vez que arranca el servidor.
 | `replies_other`                       | cualquier otro REP |
 | `users`                               | cantidad de usuarios del proxy |
 
-Los clientes DEBEN ignorar las métricas que no conozcan: versiones
-futuras pueden agregar líneas.
+Las métricas pueden venir en cualquier orden. Un cliente DEBE ignorar las
+que no conozca, porque versiones futuras pueden agregar otras.
 
 ```
 C: STATS
@@ -159,10 +182,10 @@ S: users 3
 S: .
 ```
 
-### 4.3 `USERS`
+### 5.3 `USERS`
 
-Lista los nombres de los usuarios del proxy, uno por línea, en orden de
-alta. Nunca devuelve contraseñas.
+Lista los nombres de los usuarios del proxy, uno por línea, sin un orden
+definido. Nunca devuelve contraseñas.
 
 ```
 C: USERS
@@ -172,7 +195,7 @@ S: beto
 S: .
 ```
 
-### 4.4 `ADDUSER <user> <pass>`
+### 5.4 `ADDUSER <user> <pass>`
 
 Agrega un usuario del proxy. Tiene efecto inmediato para las conexiones
 nuevas.
@@ -180,21 +203,21 @@ nuevas.
 | Respuesta                          | Cuándo |
 | ---------------------------------- | ------ |
 | `+OK user added`                   | se agregó |
-| `-ERR user already exists`         | ya existe (para cambiar la contraseña usar `PASSWD`) |
-| `-ERR user database is full`       | se alcanzó el máximo de usuarios (64) |
-| `-ERR invalid user or password`    | algún campo tiene más de 255 bytes |
+| `-ERR user already exists`         | ya existe |
+| `-ERR user database is full`       | el servidor llegó a su máximo de usuarios |
+| `-ERR invalid user or password`    | algún campo es demasiado largo |
 
-### 4.5 `DELUSER <user>`
+### 5.5 `DELUSER <user>`
 
 Borra un usuario del proxy. Las conexiones que ese usuario ya tiene
-abiertas **no se cortan**; sólo no podrá abrir nuevas.
+abiertas no se cortan; sólo no podrá abrir nuevas.
 
 | Respuesta                 | Cuándo |
 | ------------------------- | ------ |
 | `+OK user deleted`        | se borró |
 | `-ERR no such user`       | no existe |
 
-### 4.6 `PASSWD <user> <pass>`
+### 5.6 `PASSWD <user> <pass>`
 
 Cambia la contraseña de un usuario del proxy.
 
@@ -202,95 +225,56 @@ Cambia la contraseña de un usuario del proxy.
 | ---------------------------- | ------ |
 | `+OK password changed`       | se cambió |
 | `-ERR no such user`          | no existe |
-| `-ERR invalid password`      | tiene más de 255 bytes (el usuario no se modifica) |
+| `-ERR invalid password`      | la contraseña es demasiado larga; el usuario no se modifica |
 
-### 4.7 `HELP`
+### 5.7 `HELP`
 
 Lista los comandos con sus argumentos, uno por línea.
 
-### 4.8 `QUIT`
+### 5.8 `QUIT`
 
-Responde `+OK bye`, termina de enviar lo pendiente y cierra la conexión.
+El servidor responde `+OK bye`, termina de enviar lo pendiente y cierra la
+conexión.
 
-### 4.9 Errores generales
+### 5.9 Errores generales
+
+Cualquier comando puede recibir estas respuestas:
 
 | Respuesta                                          | Cuándo |
 | -------------------------------------------------- | ------ |
 | `-ERR empty command`                               | línea vacía o sólo espacios |
 | `-ERR unknown command`                             | el comando no existe |
 | `-ERR wrong number of arguments, usage: <uso>`     | cantidad de argumentos incorrecta |
-| `-ERR authentication required`                     | comando que requiere `AUTH` |
-| `-ERR line too long`                               | ver 2.1 |
-| `-ERR invalid character in line`                   | ver 2.1 |
+| `-ERR authentication required`                     | el comando requiere `AUTH` |
+| `-ERR line too long`                               | ver 3.1 |
+| `-ERR invalid character in line`                   | ver 3.1 |
 
-## 5. Ejemplo completo
-
-```
-$ nc 127.0.0.1 8080
-+OK socks5d admin service ready
-STATS
--ERR authentication required
-AUTH root toor
-+OK welcome root
-ADDUSER beto secreto
-+OK user added
-USERS
-+OK 2 users
-ana
-beto
-.
-QUIT
-+OK bye
-```
-
-## 6. Cliente `socks5ctl`
+## 6. Ejemplo completo
 
 ```
-socks5ctl [-L <conf addr>] [-P <conf port>] -u <admin>:<pass> COMANDO [ARG]...
+S: +OK socks5d admin service ready
+C: STATS
+S: -ERR authentication required
+C: AUTH root toor
+S: +OK welcome root
+C: ADDUSER beto secreto
+S: +OK user added
+C: USERS
+S: +OK 2 users
+S: ana
+S: beto
+S: .
+C: QUIT
+S: +OK bye
 ```
 
-| Opción              | Descripción                               | Default     |
-| ------------------- | ----------------------------------------- | ----------- |
-| `-L <conf addr>`    | dirección (IP o nombre) del servicio      | `127.0.0.1` |
-| `-P <conf port>`    | puerto del servicio                       | `8080`      |
-| `-u <name>:<pass>`  | credenciales de administrador             | obligatoria |
-| `-h`                | ayuda                                     |             |
-| `-v`                | versión                                   |             |
+## 7. Consideraciones de seguridad
 
-| Comando                   | Envía                     |
-| ------------------------- | ------------------------- |
-| `stats`                   | `STATS`                   |
-| `users`                   | `USERS`                   |
-| `adduser <user> <pass>`   | `ADDUSER <user> <pass>`   |
-| `deluser <user>`          | `DELUSER <user>`          |
-| `passwd <user> <pass>`    | `PASSWD <user> <pass>`    |
-
-Por cada ejecución se conecta, espera el saludo, envía `AUTH`, envía el
-comando, imprime la respuesta (sin `+OK` y, en las multilínea, sin el
-terminador y deshaciendo el dot-stuffing) y cierra con `QUIT`. Si el nombre
-de `-L` resuelve a varias direcciones, prueba con todas.
-
-Códigos de salida: `0` éxito; `1` el servidor respondió `-ERR` al comando;
-`2` error de uso, de conexión, de autenticación o de protocolo.
-
-```
-$ socks5ctl -u root:toor stats
-uptime_seconds 3600
-historic_connections 1520
-...
-$ socks5ctl -u root:toor adduser beto secreto
-user added
-$ socks5ctl -u root:toor adduser beto otra
-adduser: user already exists        # en stderr, código de salida 1
-```
-
-## 7. Limitaciones
-
-- **Sin cifrado**: las credenciales viajan en texto plano. Por eso el
-  servicio escucha en loopback por defecto. Para administrar de forma
-  remota se recomienda un túnel (por ejemplo `ssh -L`).
-- Usuarios y contraseñas **sin espacios**, por la separación en palabras.
-- `socks5ctl` recibe la contraseña de administrador como argumento, así
-  que es visible en la lista de procesos (`ps`).
-- Los cambios de usuarios no se guardan en disco: al reiniciar se vuelve
-  a la configuración de la línea de comandos.
+- El protocolo **no cifra**: las credenciales viajan en texto plano. Se
+  recomienda que el servidor escuche sólo en la interfaz de loopback y,
+  para administrar de forma remota, usar un túnel (por ejemplo `ssh -L`).
+- El límite de 3 `AUTH` incorrectos por conexión dificulta probar
+  contraseñas por fuerza bruta, pero no lo impide: un atacante puede
+  reconectarse.
+- Los cambios de usuarios no son persistentes: al reiniciar el servidor
+  se pierden.

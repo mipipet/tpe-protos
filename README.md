@@ -111,4 +111,13 @@ El protocolo está documentado en
 | `-u <name>:<pass>`    | credenciales de administrador       | obligatoria |
 | `-h` / `-v`           | ayuda / versión                     |             |
 
+`-L` acepta una IP o un nombre; si el nombre resuelve a varias direcciones,
+prueba con todas.
+
+| Código de salida | Significado |
+| ---------------- | ----------- |
+| `0`              | éxito |
+| `1`              | el servidor rechazó el comando (`-ERR`); el motivo va a stderr |
+| `2`              | error de uso, de conexión, de autenticación o de protocolo |
+
 También se puede usar a mano: `nc 127.0.0.1 8080` y escribir `AUTH root toor`, `STATS`, `QUIT`.
