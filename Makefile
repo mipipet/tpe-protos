@@ -2,7 +2,15 @@ CC         ?= cc
 AR         ?= ar
 PKG_CONFIG ?= pkg-config
 
-CFLAGS   := -std=c11 -Wall -Wextra -pedantic -g -pthread
+# por defecto optimizado (entrega). `make DEBUG=1` compila con símbolos de
+# depuración y sin optimizar, para usar gdb/lldb o valgrind.
+ifeq ($(DEBUG),1)
+OPTFLAGS := -g -O0
+else
+OPTFLAGS := -O2
+endif
+
+CFLAGS   := -std=c11 -Wall -Wextra -pedantic $(OPTFLAGS) -pthread
 LDFLAGS  := -pthread
 CPPFLAGS := -Isrc
 
