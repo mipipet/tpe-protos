@@ -14,7 +14,7 @@
 void
 socksv5_passive_accept(struct selector_key *key);
 
-/** libera los struct socks5 guardados en el pool al terminar */
+/** libera recursos globales al terminar (hoy no hay ninguno) */
 void
 socksv5_pool_destroy(void);
 
