@@ -73,6 +73,35 @@ Los módulos incluyen los headers de los otros por nombre (`#include
 "buffer.h"`): el Makefile agrega `-I` para cada carpeta de `src/`.
 `compile_flags.txt` tiene las mismas rutas para el editor (clangd).
 
+## Código de la cátedra
+
+Usamos código publicado por la cátedra durante la cursada (autor: Juan F.
+Codagnone), como permite el enunciado. Lo que se copió tal cual o con
+cambios mínimos:
+
+| Archivos | Origen | Cambios nuestros |
+| -------- | ------ | ---------------- |
+| `src/lib/buffer.{c,h}` | parche 0003 | ninguno |
+| `src/lib/netutils.{c,h}` | parche 0004 | ninguno |
+| `src/lib/parser.{c,h}` | parche 0005 | `parser.c`: un cast `(int) ANY` para un warning de `-Wsign-compare` |
+| `src/lib/parser_utils.{c,h}` | parche 0006 | `parser_utils.c`: `default` en un `switch` (warning de `ret` sin inicializar) |
+| `src/lib/selector.{c,h}` | parche 0007 | `selector.c`: `(void) signal` (warning de parámetro sin usar) |
+| `src/lib/stm.{c,h}` | parche 0008 | `stm.h`: declaraba una variable global `key` en vez del tipo; con GCC >= 10 no linkeaba |
+| `tests/unit/tests.h` | parche 0001 | ninguno |
+| `tests/unit/{buffer,netutils,parser,parser_utils,selector,stm}_test.c`, `tests/unit/foo.dot` | parches 0003 a 0008 | ninguno |
+
+Usados como base y reescritos en gran parte:
+
+| Archivos | Origen |
+| -------- | ------ |
+| `src/server/main.c` | `example/main.c` |
+| `src/socks5/socks5nio.c` | `example/socks5nio.c` |
+| `src/server/args.{c,h}` | `args.zip` (agregamos `-a` y sacamos `-N`) |
+
+El resto del código es nuestro. Para los tests unitarios se usa la librería
+[check](https://libcheck.github.io/check/) (LGPL 2.1), la misma que usan los
+tests de la cátedra; no forma parte del servidor ni del cliente.
+
 ## Compilación
 
 Requisitos: un compilador C11 (`cc`/`gcc`/`clang`) y `make`.
