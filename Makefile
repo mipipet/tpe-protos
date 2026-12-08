@@ -12,6 +12,15 @@ endif
 
 CFLAGS   := -std=c11 -Wall -Wextra -pedantic $(OPTFLAGS) -pthread
 LDFLAGS  := -pthread
+
+# `make SANITIZE=1` compila con AddressSanitizer y UBSan (detectan accesos
+# fuera de rango, uso después de free, leaks y comportamiento indefinido).
+# Hacer `make clean` antes de cambiar entre esto y el build normal.
+ifeq ($(SANITIZE),1)
+SANFLAGS := -g -fsanitize=address,undefined -fno-omit-frame-pointer
+CFLAGS   += $(SANFLAGS)
+LDFLAGS  += $(SANFLAGS)
+endif
 # código del servidor, por módulo (ver README, "Estructura del código")
 SRC_DIRS := src/lib src/socks5 src/mgmt src/server
 

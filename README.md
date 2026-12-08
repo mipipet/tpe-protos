@@ -30,6 +30,7 @@ sockets no bloqueantes multiplexados.
 | Código fuente         | `src/` (ver [estructura](#estructura-del-código)) |
 | Cliente de administración | `src/client/socks5ctl.c`  |
 | Tests unitarios       | `tests/unit/*_test.c`         |
+| Prueba de integración | `tests/smoke.sh`              |
 | Archivo de build      | `Makefile`                    |
 | Protocolo de administración | [`docs/protocolo-administracion.md`](docs/protocolo-administracion.md) |
 | Pruebas de stress (método y resultados) | [`docs/pruebas-de-stress.md`](docs/pruebas-de-stress.md) |
@@ -64,6 +65,7 @@ src/
 
 tests/
 ├── unit/      un test por módulo (librería check), `make test`
+├── smoke.sh   prueba de integración (ver "Tests")
 └── stress.py  pruebas de stress (ver docs/pruebas-de-stress.md)
 ```
 
@@ -166,6 +168,21 @@ prueba con todas.
 | `2`              | error de uso, de conexión, de autenticación o de protocolo |
 
 También se puede usar a mano: `nc 127.0.0.1 8080` y escribir `AUTH root toor`, `STATS`, `QUIT`.
+
+## Tests
+
+```sh
+make test                          # tests unitarios (tests/unit/)
+make && tests/smoke.sh             # integración: curl por el proxy y socks5ctl
+make clean && make SANITIZE=1 test # con AddressSanitizer y UBSan
+```
+
+`tests/smoke.sh` levanta el servidor y prueba IPv4, IPv6, nombres,
+credenciales, REP 05, administración, 500+ conexiones y el cierre con
+`SIGINT`. Necesita `curl` y `python3`.
+
+GitHub Actions (`.github/workflows/ci.yml`) corre todo esto en cada push y
+pull request, en Linux con gcc y clang, y otra vez con los sanitizers.
 
 ## Pruebas de stress
 
