@@ -27,6 +27,7 @@
 #include "accesslog.h"
 #include "args.h"
 #include "config.h"
+#include "fdlimit.h"
 #include "metrics.h"
 #include "mgmt.h"
 #include "netutils.h"
@@ -166,6 +167,8 @@ main(const int argc, char **argv) {
     setvbuf(stdout, NULL, _IOLBF, 0);
 
     raise_fd_limit();
+    // fd de reserva para descartar conexiones si se agotan (ver fdlimit.h)
+    fdlimit_init();
 
     int              ret     = 0;
     const char      *err_msg = NULL;
@@ -328,6 +331,7 @@ finally:
     selector_close();
 
     socksv5_pool_destroy();
+    fdlimit_close();
 
     for(unsigned i = 0; i < nservers; i++) {
         close(servers[i]);

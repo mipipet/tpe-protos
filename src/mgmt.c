@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 #include "buffer.h"
+#include "fdlimit.h"
 #include "mgmt.h"
 #include "mgmt_protocol.h"
 
@@ -42,7 +43,7 @@ mgmt_passive_accept(struct selector_key *key) {
     socklen_t               addr_len = sizeof(addr);
     struct mgmt_conn       *conn     = NULL;
 
-    const int fd = accept(key->fd, (struct sockaddr *) &addr, &addr_len);
+    const int fd = fdlimit_accept(key->fd, (struct sockaddr *) &addr, &addr_len);
     if(fd == -1) {
         return;
     }

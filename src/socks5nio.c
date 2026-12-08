@@ -33,6 +33,7 @@
 #include "auth.h"
 #include "buffer.h"
 #include "config.h"
+#include "fdlimit.h"
 #include "hello.h"
 #include "metrics.h"
 #include "netutils.h"
@@ -1077,7 +1078,7 @@ socksv5_passive_accept(struct selector_key *key) {
     socklen_t               len = sizeof(addr);
     struct socks5          *s   = NULL;
 
-    const int client = accept(key->fd, (struct sockaddr *) &addr, &len);
+    const int client = fdlimit_accept(key->fd, (struct sockaddr *) &addr, &len);
     if(client == -1) {
         return;
     }
