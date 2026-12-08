@@ -344,7 +344,18 @@ request_reply(struct selector_key *key, const uint8_t reply) {
     log_access(s, &s->parser.request, reply);
     metrics_reply(reply);
 
-    if(request_marshall(&s->write_buffer, reply) < 0
+    // BND.ADDR/BND.PORT: la dirección local con la que nos conectamos al
+    // destino (RFC 1928, sección 6). Si el pedido falló va 0.0.0.0:0
+    struct sockaddr_storage bnd;
+    socklen_t               bnd_len = sizeof(bnd);
+    const struct sockaddr  *bnd_addr = NULL;
+    if(reply == REQUEST_REPLY_SUCCEEDED && s->origin_fd != -1
+            && getsockname(s->origin_fd, (struct sockaddr *) &bnd,
+                           &bnd_len) == 0) {
+        bnd_addr = (const struct sockaddr *) &bnd;
+    }
+
+    if(request_marshall(&s->write_buffer, reply, bnd_addr) < 0
             || selector_set_interest(key->s, s->client_fd, OP_WRITE)
                     != SELECTOR_SUCCESS) {
         return ERROR;

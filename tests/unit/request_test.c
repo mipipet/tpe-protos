@@ -1,6 +1,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <check.h>
+#include <arpa/inet.h>
 
 #include "request.c"
 
@@ -202,7 +203,7 @@ START_TEST (test_request_marshall) {
     buffer b;
     buffer_init(&b, N(raw), raw);
 
-    ck_assert_int_eq(10, request_marshall(&b, REQUEST_REPLY_CONNECTION_REFUSED));
+    ck_assert_int_eq(10, request_marshall(&b, REQUEST_REPLY_CONNECTION_REFUSED, NULL));
     const uint8_t expected[] = { 0x05, 0x05, 0x00, 0x01, 0, 0, 0, 0, 0, 0 };
     for (size_t i = 0; i < N(expected); i++) {
         ck_assert_uint_eq(expected[i], buffer_read(&b));
@@ -212,7 +213,59 @@ START_TEST (test_request_marshall) {
     uint8_t small[5];
     buffer s;
     buffer_init(&s, N(small), small);
-    ck_assert_int_eq(-1, request_marshall(&s, REQUEST_REPLY_SUCCEEDED));
+    ck_assert_int_eq(-1, request_marshall(&s, REQUEST_REPLY_SUCCEEDED, NULL));
+    ck_assert(!buffer_can_read(&s));
+}
+END_TEST
+
+START_TEST (test_request_marshall_bnd_ipv4) {
+    uint8_t raw[32];
+    buffer b;
+    buffer_init(&b, N(raw), raw);
+
+    struct sockaddr_in in = { 0 };
+    in.sin_family      = AF_INET;
+    in.sin_port        = htons(0x1234);
+    in.sin_addr.s_addr = htonl(0x0a000102);   // 10.0.1.2
+    ck_assert_int_eq(10, request_marshall(&b, REQUEST_REPLY_SUCCEEDED,
+                                          (struct sockaddr *) &in));
+    const uint8_t expected[] = { 0x05, 0x00, 0x00, 0x01, 10, 0, 1, 2, 0x12, 0x34 };
+    for (size_t i = 0; i < N(expected); i++) {
+        ck_assert_uint_eq(expected[i], buffer_read(&b));
+    }
+    ck_assert(!buffer_can_read(&b));
+}
+END_TEST
+
+START_TEST (test_request_marshall_bnd_ipv6) {
+    uint8_t raw[32];
+    buffer b;
+    buffer_init(&b, N(raw), raw);
+
+    struct sockaddr_in6 in6 = { 0 };
+    in6.sin6_family = AF_INET6;
+    in6.sin6_port   = htons(443);
+    in6.sin6_addr   = in6addr_loopback;        // ::1
+    ck_assert_int_eq(22, request_marshall(&b, REQUEST_REPLY_SUCCEEDED,
+                                          (struct sockaddr *) &in6));
+    ck_assert_uint_eq(0x05, buffer_read(&b));
+    ck_assert_uint_eq(0x00, buffer_read(&b));
+    ck_assert_uint_eq(0x00, buffer_read(&b));
+    ck_assert_uint_eq(0x04, buffer_read(&b));
+    for (int i = 0; i < 15; i++) {
+        ck_assert_uint_eq(0, buffer_read(&b));
+    }
+    ck_assert_uint_eq(1, buffer_read(&b));
+    ck_assert_uint_eq(0x01, buffer_read(&b));   // 443 = 0x01bb
+    ck_assert_uint_eq(0xbb, buffer_read(&b));
+    ck_assert(!buffer_can_read(&b));
+
+    // 21 bytes no alcanzan para la respuesta IPv6
+    uint8_t small[21];
+    buffer s;
+    buffer_init(&s, N(small), small);
+    ck_assert_int_eq(-1, request_marshall(&s, REQUEST_REPLY_SUCCEEDED,
+                                          (struct sockaddr *) &in6));
     ck_assert(!buffer_can_read(&s));
 }
 END_TEST
@@ -223,6 +276,8 @@ suite(void) {
     TCase *tc = tcase_create("request");
        
     tcase_add_test(tc, test_request_marshall);
+    tcase_add_test(tc, test_request_marshall_bnd_ipv4);
+    tcase_add_test(tc, test_request_marshall_bnd_ipv6);
     tcase_add_test(tc, test_request_ipv4);
     tcase_add_test(tc, test_request_ipv6);
     tcase_add_test(tc, test_request_domain);
