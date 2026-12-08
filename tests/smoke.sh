@@ -20,6 +20,13 @@ MGMT_PORT=${MGMT_PORT:-28080}
 ORIGIN_PORT=${ORIGIN_PORT:-28888}
 CLOSED_PORT=${CLOSED_PORT:-28889}   # puerto donde no escucha nadie
 
+for bin in "$SERVER" "$CTL"; do
+    if [ ! -x "$bin" ]; then
+        echo "no existe $bin: compilá primero con make" >&2
+        exit 1
+    fi
+done
+
 WORK=$(mktemp -d)
 PIDS=()
 failures=0

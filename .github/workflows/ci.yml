@@ -27,7 +27,7 @@ jobs:
     env:
       CC: ${{ matrix.cc }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: dependencias
         run: sudo apt-get update && sudo apt-get install -y check pkg-config
@@ -48,7 +48,9 @@ jobs:
         run: make test
 
       - name: prueba de integración
-        run: tests/smoke.sh
+        run: |
+          make
+          tests/smoke.sh
 
   sanitizers:
     name: AddressSanitizer y UBSan
@@ -58,7 +60,7 @@ jobs:
       ASAN_OPTIONS: detect_leaks=1
       UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: dependencias
         run: sudo apt-get update && sudo apt-get install -y check pkg-config
