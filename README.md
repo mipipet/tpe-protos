@@ -6,17 +6,22 @@ con autenticación usuario/contraseña
 ([RFC 1929](https://www.rfc-editor.org/rfc/rfc1929)), escrito en C11 con
 sockets no bloqueantes multiplexados.
 
-## Estado (pre-entrega)
+## Qué hace
 
-| Parte | Estado |
-| ----- | ------ |
-| Parsers de saludo, autenticación y request (`hello.c`, `auth.c`, `request.c`) | hechos, con tests |
-| Base de usuarios, registro de accesos, métricas, configuración | hechos, con tests |
-| Servidor (`main.c`), protocolo y cliente de administración | hechos |
-| Máquina de estados de cada conexión SOCKS (`socks5nio.c`) | **pendiente**: por ahora acepta la conexión y la cierra |
-| Resolución de nombres (FQDN) sin bloquear | pendiente |
-
-Por eso los ejemplos con `curl` de más abajo todavía no funcionan.
+- Atiende a todos los clientes en un solo hilo, con sockets no bloqueantes y
+  `pselect`: hasta 508 conexiones simultáneas (ver
+  [pruebas de stress](docs/pruebas-de-stress.md)).
+- Autenticación usuario/contraseña (RFC 1929), obligatoria.
+- `CONNECT` a direcciones IPv4, IPv6 o nombres. Los nombres se resuelven en
+  un hilo aparte para no bloquear. Si un nombre resuelve a varias
+  direcciones, prueba con la siguiente cuando una falla o no responde en
+  `connect_timeout` segundos (10 por defecto).
+- Informa cada error con el código REP de SOCKS que corresponde.
+- Escucha en IPv4 e IPv6.
+- Registro de accesos (`access.log`): una línea por conexión con fecha,
+  usuario, cliente, destino, puerto y código REP.
+- Métricas y gestión de usuarios en tiempo de ejecución con un protocolo
+  propio y su cliente (`socks5ctl`).
 
 ## Materiales
 
@@ -27,6 +32,8 @@ Por eso los ejemplos con `curl` de más abajo todavía no funcionan.
 | Tests unitarios       | `src/*_test.c`                |
 | Archivo de build      | `Makefile`                    |
 | Protocolo de administración | [`docs/protocolo-administracion.md`](docs/protocolo-administracion.md) |
+| Pruebas de stress (método y resultados) | [`docs/pruebas-de-stress.md`](docs/pruebas-de-stress.md) |
+| Script de las pruebas de stress | `tests/stress.py` |
 | Informe               | *(pendiente)*                 |
 
 ## Compilación
@@ -124,3 +131,15 @@ prueba con todas.
 | `2`              | error de uso, de conexión, de autenticación o de protocolo |
 
 También se puede usar a mano: `nc 127.0.0.1 8080` y escribir `AUTH root toor`, `STATS`, `QUIT`.
+
+## Pruebas de stress
+
+```sh
+ulimit -n 65536
+./build/socks5d -u ana:1234 &
+python3 tests/stress.py --pid $! conns --max 600            # conexiones simultáneas
+python3 tests/stress.py --pid $! throughput --clients 1,10,100,500 --mb 20
+```
+
+Método, resultados y análisis en
+[`docs/pruebas-de-stress.md`](docs/pruebas-de-stress.md).
