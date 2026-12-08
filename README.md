@@ -69,7 +69,6 @@ Todo queda dentro de `build/`:
 | `-L <conf addr>`   | Dirección del servicio de administración.                        | `127.0.0.1`        |
 | `-P <conf port>`   | Puerto del servicio de administración.                           | `8080`             |
 | `-u <user>:<pass>` | Usuario habilitado para usar el proxy. Se puede repetir (hasta 10). |                 |
-| `-N`               | Deshabilita los disectores de credenciales.                     |                    |
 | `-v`               | Imprime la versión y termina.                                   |                    |
 
 Con `SIGINT` (Ctrl-C) o `SIGTERM` el servidor deja de aceptar conexiones
