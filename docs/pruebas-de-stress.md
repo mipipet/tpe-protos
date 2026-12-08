@@ -65,7 +65,7 @@ vuelta y el proxy quedaba consumiendo CPU sin avanzar, mientras el cliente
 esperaba una respuesta que no llegaba. Ahora el servidor guarda un fd de
 reserva abierto (`/dev/null`). Si `accept()` falla por falta de fds, lo
 cierra, acepta la conexión, la cierra enseguida y vuelve a abrir la reserva
-(`src/fdlimit.c`). En macOS no pasaba, porque el kernel ya descarta la
+(`src/lib/fdlimit.c`). En macOS no pasaba, porque el kernel ya descarta la
 conexión cuando `accept()` falla por falta de fds.
 
 ## Throughput
@@ -101,7 +101,7 @@ conexiones colgadas. Entre corridas los valores varían alrededor de ±15 %.
 
 ### Tamaño de los buffers de copia
 
-Mismo test, cambiando `BUFFER_SIZE` en `socks5nio.c` (se puede compilar con
+Mismo test, cambiando `BUFFER_SIZE` en `src/socks5/socks5nio.c` (se puede compilar con
 `-DBUFFER_SIZE=...`). Throughput total por el proxy:
 
 | Clientes | 4 KB      | 16 KB     | 64 KB     |

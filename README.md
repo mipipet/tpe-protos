@@ -27,14 +27,49 @@ sockets no bloqueantes multiplexados.
 
 | Qué                   | Dónde                         |
 | --------------------- | ----------------------------- |
-| Código fuente         | `src/`                        |
+| Código fuente         | `src/` (ver [estructura](#estructura-del-código)) |
 | Cliente de administración | `src/client/socks5ctl.c`  |
-| Tests unitarios       | `src/*_test.c`                |
+| Tests unitarios       | `tests/unit/*_test.c`         |
 | Archivo de build      | `Makefile`                    |
 | Protocolo de administración | [`docs/protocolo-administracion.md`](docs/protocolo-administracion.md) |
 | Pruebas de stress (método y resultados) | [`docs/pruebas-de-stress.md`](docs/pruebas-de-stress.md) |
 | Script de las pruebas de stress | `tests/stress.py` |
 | Informe               | *(pendiente)*                 |
+
+## Estructura del código
+
+```
+src/
+├── lib/       infraestructura (en su mayoría de la cátedra)
+│              selector.c   multiplexor sobre pselect, avisos desde otros hilos
+│              stm.c        máquina de estados genérica
+│              buffer.c     buffer con punteros de lectura y escritura
+│              parser.c, parser_utils.c, netutils.c
+│              fdlimit.c    accept() que descarta conexiones si no quedan fds
+├── socks5/    el protocolo SOCKSv5
+│              socks5nio.c  máquina de estados de cada conexión: saludo,
+│                           autenticación, request, DNS, connect y copia
+│              hello.c, auth.c, request.c   parsers de cada mensaje
+├── mgmt/      el servicio de administración
+│              mgmt.c           conexiones al servicio (no bloqueante)
+│              mgmt_protocol.c  comandos del protocolo, sin sockets
+├── server/    el servidor y su estado compartido
+│              main.c       argumentos, sockets pasivos, señales, loop
+│              args.c       opciones de línea de comandos
+│              config.c     usuarios, administradores y configuración
+│              userdb.c     base de usuarios y contraseñas
+│              metrics.c    métricas
+│              accesslog.c  registro de accesos
+└── client/    socks5ctl.c, el cliente de administración
+
+tests/
+├── unit/      un test por módulo (librería check), `make test`
+└── stress.py  pruebas de stress (ver docs/pruebas-de-stress.md)
+```
+
+Los módulos incluyen los headers de los otros por nombre (`#include
+"buffer.h"`): el Makefile agrega `-I` para cada carpeta de `src/`.
+`compile_flags.txt` tiene las mismas rutas para el editor (clangd).
 
 ## Compilación
 
