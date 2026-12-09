@@ -174,6 +174,7 @@ cmd_quit(struct mgmt_session *s, char **argv, buffer *b) {
 }
 
 static void cmd_help(struct mgmt_session *s, char **argv, buffer *b);
+static bool equals_ignore_case(const char *a, const char *b);
 
 static void
 cmd_stats(struct mgmt_session *s, char **argv, buffer *b) {
@@ -276,6 +277,52 @@ cmd_passwd(struct mgmt_session *s, char **argv, buffer *b) {
     out(b, "+OK password changed\r\n");
 }
 
+/** valor entero sin signo en decimal; false si no lo es o se pasa de rango */
+static bool
+parse_unsigned(const char *s, unsigned *out) {
+    unsigned long v = 0;
+    if(*s == '\0') {
+        return false;
+    }
+    for(; *s != '\0'; s++) {
+        if(*s < '0' || *s > '9') {
+            return false;
+        }
+        v = v * 10 + (unsigned long) (*s - '0');
+        if(v > 100000) {
+            return false;
+        }
+    }
+    *out = (unsigned) v;
+    return true;
+}
+
+static void
+cmd_config(struct mgmt_session *s, char **argv, buffer *b) {
+    (void) s;
+    (void) argv;
+    out(b, "+OK settings follow\r\n");
+    out(b, "connect_timeout %u\r\n", config_connect_timeout());
+    out_end(b);
+}
+
+static void
+cmd_set(struct mgmt_session *s, char **argv, buffer *b) {
+    (void) s;
+    unsigned value;
+    if(equals_ignore_case(argv[0], "connect_timeout")) {
+        if(!parse_unsigned(argv[1], &value)
+                || config_set_connect_timeout(value) != 0) {
+            out(b, "-ERR invalid value, must be between %d and %d\r\n",
+                CONFIG_CONNECT_TIMEOUT_MIN, CONFIG_CONNECT_TIMEOUT_MAX);
+            return;
+        }
+        out(b, "+OK connect_timeout set to %u\r\n", value);
+    } else {
+        out(b, "-ERR unknown setting\r\n");
+    }
+}
+
 static const struct command commands[] = {
     { "AUTH",    2, false, cmd_auth,    "AUTH <user> <pass>" },
     { "STATS",   0, true,  cmd_stats,   "STATS" },
@@ -283,6 +330,8 @@ static const struct command commands[] = {
     { "ADDUSER", 2, true,  cmd_adduser, "ADDUSER <user> <pass>" },
     { "DELUSER", 1, true,  cmd_deluser, "DELUSER <user>" },
     { "PASSWD",  2, true,  cmd_passwd,  "PASSWD <user> <pass>" },
+    { "CONFIG",  0, true,  cmd_config,  "CONFIG" },
+    { "SET",     2, true,  cmd_set,     "SET <setting> <value>" },
     { "HELP",    0, false, cmd_help,    "HELP" },
     { "QUIT",    0, false, cmd_quit,    "QUIT" },
 };

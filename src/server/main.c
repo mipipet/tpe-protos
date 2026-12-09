@@ -8,6 +8,7 @@
  */
 #include <errno.h>
 #include <fcntl.h>
+#include <inttypes.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -26,6 +27,7 @@
 #include "accesslog.h"
 #include "args.h"
 #include "config.h"
+#include "fdlimit.h"
 #include "metrics.h"
 #include "mgmt.h"
 #include "netutils.h"
@@ -41,12 +43,19 @@
 /** archivo del registro de accesos, en el directorio donde se ejecuta */
 #define ACCESS_LOG_PATH "access.log"
 
-static volatile sig_atomic_t done = 0;
+/**
+ * cantidad de SIGINT/SIGTERM recibidas. La primera inicia un cierre ordenado
+ * (no se aceptan conexiones nuevas y se espera a que terminen las activas);
+ * la segunda cierra todo enseguida.
+ */
+static volatile sig_atomic_t stop_requests = 0;
 
 static void
 sigterm_handler(const int signal) {
     (void) signal;
-    done = 1;
+    if(stop_requests < 2) {
+        stop_requests++;
+    }
 }
 
 /**
@@ -158,6 +167,8 @@ main(const int argc, char **argv) {
     setvbuf(stdout, NULL, _IOLBF, 0);
 
     raise_fd_limit();
+    // fd de reserva para descartar conexiones si se agotan (ver fdlimit.h)
+    fdlimit_init();
 
     int              ret     = 0;
     const char      *err_msg = NULL;
@@ -208,8 +219,10 @@ main(const int argc, char **argv) {
 
     const struct selector_init conf = {
         .signal = SIGALRM,
+        // como mucho un segundo dormido: así se revisan los timeouts de
+        // connect y el pedido de cierre aunque no haya tráfico
         .select_timeout = {
-            .tv_sec  = 10,
+            .tv_sec  = 1,
             .tv_nsec = 0,
         },
     };
@@ -264,13 +277,43 @@ main(const int argc, char **argv) {
                         "service will reject every login\n");
     }
 
-    while(!done) {
+    bool draining = false;
+    while(stop_requests < 2) {
+        if(stop_requests == 1 && !draining) {
+            // cierre ordenado: dejamos de aceptar conexiones (SOCKS y
+            // administración) y esperamos a que terminen las activas
+            draining = true;
+            for(unsigned i = 0; i < nservers; i++) {
+                selector_unregister_fd(selector, servers[i]);
+                close(servers[i]);
+            }
+            nservers = 0;
+            selector_unregister_fd(selector, mgmt_server);
+            close(mgmt_server);
+            mgmt_server = -1;
+        }
+        if(draining) {
+            struct metrics m;
+            metrics_snapshot(&m);
+            if(m.current_connections == 0) {
+                break;
+            }
+            static uint64_t last_reported = 0;
+            if(m.current_connections != last_reported) {
+                last_reported = m.current_connections;
+                fprintf(stderr, "closing: waiting for %" PRIu64 " active "
+                        "connection(s); send SIGINT again to force\n",
+                        m.current_connections);
+            }
+        }
+
         err_msg = NULL;
         ss = selector_select(selector);
         if(ss != SELECTOR_SUCCESS) {
             err_msg = "serving";
             goto finally;
         }
+        socksv5_check_timeouts(selector);
     }
 
 finally:
@@ -288,6 +331,7 @@ finally:
     selector_close();
 
     socksv5_pool_destroy();
+    fdlimit_close();
 
     for(unsigned i = 0; i < nservers; i++) {
         close(servers[i]);

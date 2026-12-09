@@ -31,4 +31,21 @@ config_users(void);
 struct userdb *
 config_admins(void);
 
+/** tiempo máximo para conectarse a cada dirección del origen, en segundos */
+#define CONFIG_CONNECT_TIMEOUT_DEFAULT 10
+#define CONFIG_CONNECT_TIMEOUT_MIN     1
+#define CONFIG_CONNECT_TIMEOUT_MAX     300
+
+unsigned
+config_connect_timeout(void);
+
+/**
+ * cambia el timeout de connect. Afecta a los intentos de conexión que
+ * empiecen después del cambio.
+ *
+ * @return 0 si salió bien, -1 si está fuera de [MIN, MAX]
+ */
+int
+config_set_connect_timeout(const unsigned seconds);
+
 #endif

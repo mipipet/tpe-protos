@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    paths-ignore: ['docs/**', '**.md']
+  pull_request:
+    paths-ignore: ['docs/**', '**.md']
+
+# si se sube otro commit a la misma rama, se cancela la corrida anterior
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash   # con pipefail: si make falla dentro de un pipe, falla el paso
+
+jobs:
+  build:
+    name: build y tests (${{ matrix.cc }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang]
+    env:
+      CC: ${{ matrix.cc }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: dependencias
+        run: sudo apt-get update && sudo apt-get install -y check pkg-config
+
+      - name: compila sin warnings
+        run: |
+          make 2>&1 | tee build.log
+          if grep -E "warning|error" build.log; then exit 1; fi
+
+      - name: compila sin warnings (DEBUG=1)
+        run: |
+          make clean
+          make DEBUG=1 2>&1 | tee build.log
+          if grep -E "warning|error" build.log; then exit 1; fi
+          make clean
+
+      - name: tests unitarios
+        run: make test
+
+      - name: prueba de integración
+        run: |
+          make
+          tests/smoke.sh
+
+  sanitizers:
+    name: AddressSanitizer y UBSan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ASAN_OPTIONS: detect_leaks=1
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: dependencias
+        run: sudo apt-get update && sudo apt-get install -y check pkg-config
+
+      - name: tests unitarios
+        run: make SANITIZE=1 test
+
+      - name: prueba de integración
+        run: |
+          make SANITIZE=1
+          tests/smoke.sh

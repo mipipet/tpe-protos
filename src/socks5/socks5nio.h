@@ -14,6 +14,14 @@
 void
 socksv5_passive_accept(struct selector_key *key);
 
+/**
+ * revisa los connect() que superaron el timeout (config_connect_timeout) y
+ * los hace pasar a la siguiente dirección. main.c la llama después de cada
+ * vuelta del selector.
+ */
+void
+socksv5_check_timeouts(fd_selector selector);
+
 /** libera recursos globales al terminar (hoy no hay ninguno) */
 void
 socksv5_pool_destroy(void);

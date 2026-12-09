@@ -1,0 +1,12 @@
+-std=c11
+-Wall
+-Wextra
+-pedantic
+-pthread
+-D_DEFAULT_SOURCE
+-include
+signal.h
+-Isrc/lib
+-Isrc/socks5
+-Isrc/mgmt
+-Isrc/server

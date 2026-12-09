@@ -3,6 +3,8 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <sys/socket.h>
+
 #include "buffer.h"
 
 /** códigos de respuesta REP (RFC 1928, sección 6) */
@@ -60,6 +62,17 @@ enum request_state request_consume(buffer *b, struct request_parser *p, bool *er
 
 bool request_is_done(const enum request_state state, bool *errored);
 
-int request_marshall(buffer *b, const uint8_t status);
+/**
+ * escribe la respuesta al request: VER, REP, RSV, ATYP, BND.ADDR, BND.PORT.
+ *
+ * `bnd' es la dirección local del socket conectado al destino (de
+ * getsockname): se envía como IPv4 o IPv6 según su familia. Si es NULL (por
+ * ejemplo cuando el pedido falló) se envía 0.0.0.0:0.
+ *
+ * @return bytes escritos (10 para IPv4, 22 para IPv6) o -1 si no entran en
+ *         el buffer (en ese caso no escribe nada)
+ */
+int request_marshall(buffer *b, const uint8_t status,
+                     const struct sockaddr *bnd);
 
 #endif

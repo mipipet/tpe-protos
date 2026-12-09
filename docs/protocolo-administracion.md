@@ -124,6 +124,8 @@ conexión.
 | `ADDUSER <user> <pass>`  | sí            | una línea  |
 | `DELUSER <user>`         | sí            | una línea  |
 | `PASSWD <user> <pass>`   | sí            | una línea  |
+| `CONFIG`                 | sí            | multilínea |
+| `SET <setting> <value>`  | sí            | una línea  |
 | `HELP`                   | no            | multilínea |
 | `QUIT`                   | no            | una línea  |
 
@@ -227,16 +229,43 @@ Cambia la contraseña de un usuario del proxy.
 | `-ERR no such user`          | no existe |
 | `-ERR invalid password`      | la contraseña es demasiado larga; el usuario no se modifica |
 
-### 5.7 `HELP`
+### 5.7 `CONFIG`
+
+Devuelve la configuración que se puede cambiar en tiempo de ejecución, una
+por línea, con el formato `<nombre> <valor>`.
+
+| Nombre             | Significado |
+| ------------------ | ----------- |
+| `connect_timeout`  | segundos que se espera la conexión a **cada** dirección del destino antes de probar con la siguiente |
+
+```
+C: CONFIG
+S: +OK settings follow
+S: connect_timeout 10
+S: .
+```
+
+### 5.8 `SET <setting> <value>`
+
+Cambia una configuración. El nombre no distingue mayúsculas de minúsculas.
+El cambio afecta a los intentos de conexión que empiecen después.
+
+| Respuesta                                       | Cuándo |
+| ----------------------------------------------- | ------ |
+| `+OK connect_timeout set to <value>`            | se cambió |
+| `-ERR invalid value, must be between 1 and 300` | el valor no es un entero en ese rango |
+| `-ERR unknown setting`                          | no existe esa configuración |
+
+### 5.9 `HELP`
 
 Lista los comandos con sus argumentos, uno por línea.
 
-### 5.8 `QUIT`
+### 5.10 `QUIT`
 
 El servidor responde `+OK bye`, termina de enviar lo pendiente y cierra la
 conexión.
 
-### 5.9 Errores generales
+### 5.11 Errores generales
 
 Cualquier comando puede recibir estas respuestas:
 

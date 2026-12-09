@@ -1,5 +1,8 @@
 /* parser del request de SOCKSv5 (RFC 1928, sección 4). */
 #include <stddef.h>
+#include <string.h>
+
+#include <netinet/in.h>
 
 #include "request.h"
 
@@ -176,18 +179,40 @@ request_is_done(const enum request_state state, bool *errored) {
 }
 
 int
-request_marshall(buffer *b, const uint8_t status) {
+request_marshall(buffer *b, const uint8_t status,
+                 const struct sockaddr *bnd) {
+    uint8_t        atyp = REQUEST_ATYP_IPV4;
+    const uint8_t *addr = NULL;   // NULL = 0.0.0.0
+    size_t         addr_len = 4;
+    uint16_t       port = 0;      // en orden de red
+
+    if (bnd != NULL && bnd->sa_family == AF_INET) {
+        const struct sockaddr_in *in = (const struct sockaddr_in *) bnd;
+        addr = (const uint8_t *) &in->sin_addr;
+        port = in->sin_port;
+    } else if (bnd != NULL && bnd->sa_family == AF_INET6) {
+        const struct sockaddr_in6 *in6 = (const struct sockaddr_in6 *) bnd;
+        atyp     = REQUEST_ATYP_IPV6;
+        addr     = (const uint8_t *) &in6->sin6_addr;
+        addr_len = 16;
+        port     = in6->sin6_port;
+    }
+
+    const size_t total = 4 + addr_len + 2;
     size_t n;
     buffer_write_ptr(b, &n);
-    if (n < 10) {
+    if (n < total) {
         return -1;
     }
     buffer_write(b, REQUEST_SOCKS_VERSION);
     buffer_write(b, status);
     buffer_write(b, 0x00);
-    buffer_write(b, REQUEST_ATYP_IPV4);
-    for (int i = 0; i < 6; i++) {
-        buffer_write(b, 0x00);
+    buffer_write(b, atyp);
+    for (size_t i = 0; i < addr_len; i++) {
+        buffer_write(b, addr == NULL ? 0x00 : addr[i]);
     }
-    return 10;
+    const uint8_t *p = (const uint8_t *) &port;
+    buffer_write(b, p[0]);
+    buffer_write(b, p[1]);
+    return (int) total;
 }

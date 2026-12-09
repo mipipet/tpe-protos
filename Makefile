@@ -12,7 +12,20 @@ endif
 
 CFLAGS   := -std=c11 -Wall -Wextra -pedantic $(OPTFLAGS) -pthread
 LDFLAGS  := -pthread
-CPPFLAGS := -Isrc
+
+# `make SANITIZE=1` compila con AddressSanitizer y UBSan (detectan accesos
+# fuera de rango, uso después de free, leaks y comportamiento indefinido).
+# Hacer `make clean` antes de cambiar entre esto y el build normal.
+ifeq ($(SANITIZE),1)
+SANFLAGS := -g -fsanitize=address,undefined -fno-omit-frame-pointer
+CFLAGS   += $(SANFLAGS)
+LDFLAGS  += $(SANFLAGS)
+endif
+# código del servidor, por módulo (ver README, "Estructura del código")
+SRC_DIRS := src/lib src/socks5 src/mgmt src/server
+
+# cada módulo incluye los headers de los otros por nombre ("buffer.h")
+CPPFLAGS := $(addprefix -I,$(SRC_DIRS))
 
 # -std=c11 estricto oculta las APIs POSIX (sigaction, pselect, ...) en Linux.
 # En macOS no hace falta definirlo, pero selector.c (de la cátedra) incluye
@@ -33,11 +46,13 @@ SERVER := $(BUILD)/socks5d
 CLIENT := $(BUILD)/socks5ctl
 LIB    := $(BUILD)/libsocks5.a
 
-TEST_SRCS := $(wildcard src/*_test.c)
-LIB_SRCS  := $(filter-out src/main.c $(TEST_SRCS),$(wildcard src/*.c))
+LIB_SRCS  := $(filter-out src/server/main.c,$(foreach d,$(SRC_DIRS),$(wildcard $(d)/*.c)))
 LIB_OBJS  := $(LIB_SRCS:src/%.c=$(BUILD)/obj/%.o)
-MAIN_OBJ  := $(BUILD)/obj/main.o
-TEST_BINS := $(TEST_SRCS:src/%.c=$(BUILD)/test/%)
+MAIN_OBJ  := $(BUILD)/obj/server/main.o
+
+# tests unitarios: uno por módulo, en tests/unit/
+TEST_SRCS := $(wildcard tests/unit/*_test.c)
+TEST_BINS := $(TEST_SRCS:tests/unit/%.c=$(BUILD)/test/%)
 
 # cliente de administración: src/client/ no entra en la biblioteca
 CLIENT_SRCS := $(wildcard src/client/*.c)
@@ -67,7 +82,7 @@ $(BUILD)/obj/%.o: src/%.c
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c -o $@ $<
 
-$(BUILD)/test/%: src/%.c $(LIB) | check-deps
+$(BUILD)/test/%: tests/unit/%.c $(LIB) | check-deps
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(CHECK_CFLAGS) -MMD -MP -MF $@.d -MT $@ \
 		-o $@ $< $(LIB) $(LDFLAGS) $(CHECK_LIBS)
