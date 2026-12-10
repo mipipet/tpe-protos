@@ -11,6 +11,10 @@
 #
 set -u
 
+# con NO_PROXY=127.0.0.1 (o localhost), curl ignora -x y va directo al
+# origen: las pruebas darían resultados falsos
+unset NO_PROXY no_proxy
+
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 SERVER="$ROOT/build/socks5d"
 CTL="$ROOT/build/socks5ctl"
