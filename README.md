@@ -35,7 +35,7 @@ sockets no bloqueantes multiplexados.
 | Protocolo de administración | [`docs/protocolo-administracion.md`](docs/protocolo-administracion.md) |
 | Pruebas de stress (método y resultados) | [`docs/pruebas-de-stress.md`](docs/pruebas-de-stress.md) |
 | Script de las pruebas de stress | `tests/stress.py` |
-| Informe               | *(pendiente)*                 |
+| Informe               | [`docs/informe.pdf`](docs/informe.pdf) |
 
 ## Estructura del código
 
